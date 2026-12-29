@@ -32,7 +32,7 @@ export class ConfigService {
       logLevel,
       baseUrl: normalizedBaseUrl,
       waitVideoUrl,
-      torboxStreamLimit
+      torboxStreamLimit,
     };
 
     return config;
@@ -42,7 +42,7 @@ export class ConfigService {
     if (!value) return undefined;
 
     let candidate = value.trim();
-    if (!candidate) return undefined;
+    if (!candidate || candidate.startsWith('/')) return undefined;
 
     if (!/^https?:\/\//i.test(candidate)) {
       candidate = `https://${candidate}`;
@@ -56,7 +56,7 @@ export class ConfigService {
       parsed.hash = '';
       return parsed.toString().replace(/\/+$/, '');
     } catch (error) {
-      console.warn(`[GuIndex] URL base invalida (${value}):`, error);
+      console.warn(`[Brindex] URL base invalida (${value}):`, error);
       return undefined;
     }
   }

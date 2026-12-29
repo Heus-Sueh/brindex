@@ -56,26 +56,38 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   hindi: 'Hindi',
 };
 
+const ADDON_REQUEST_TIMEOUT_MS = (() => {
+  const parsed = Number(process.env.STREMIO_ADDON_TIMEOUT_MS);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 8_000;
+})();
+
 export class StremioAddonProvider extends BaseSourceProvider {
-  constructor(name: string, private baseUrl: string) {
+  constructor(
+    name: string,
+    private baseUrl: string,
+  ) {
     super(name);
   }
 
   async getStreams(
     type: string,
     id: string,
-    _options?: SourceFetchOptions
+    _options?: SourceFetchOptions,
   ): Promise<SourceStream[]> {
-    const url = `${this.baseUrl}/stream/${type}/${id}.json`;
-    const response = await request(url);
-    
+    const url = `${this.baseUrl.replace(/\/+$/, '')}/stream/${type}/${id}.json`;
+    const response = await request(url, {
+      signal: AbortSignal.timeout(ADDON_REQUEST_TIMEOUT_MS),
+      headers: { Accept: 'application/json' },
+    });
+
     if (response.statusCode >= 400) {
+      await response.body.dump().catch(() => undefined);
       throw new Error(`Failed to fetch streams from ${this.name}: ${response.statusCode}`);
     }
-    
-    const data = await response.body.json() as {streams: SourceStream[]};
-    const streams = data.streams || [];
-    
+
+    const data = (await response.body.json()) as { streams?: SourceStream[] };
+    const streams = Array.isArray(data?.streams) ? data.streams : [];
+
     // Attach source name to each stream
     return streams.map((stream) => normalizeStream(stream, this.name));
   }
@@ -101,10 +113,15 @@ function normalizeStream(stream: SourceStream, providerLabel: string): SourceStr
     stream.description,
     stream.name,
     result.fileName,
-    hints?.filename
+    hints?.filename,
   );
 
-  const detailUrl = pickDetailUrl((stream as any)?.externalUrl, result.detailUrl, result.url, lines);
+  const detailUrl = pickDetailUrl(
+    (stream as any)?.externalUrl,
+    result.detailUrl,
+    result.url,
+    lines,
+  );
   if (detailUrl) {
     result.detailUrl = detailUrl;
   }
@@ -149,7 +166,7 @@ function normalizeStream(stream: SourceStream, providerLabel: string): SourceStr
   if (result.name) {
     result.name = prefixName(result.name);
   } else if (providerLabel) {
-    result.name = `[GuIndex] ${providerLabel}`;
+    result.name = `[Brindex] ${providerLabel}`;
   }
 
   return result;
@@ -157,12 +174,12 @@ function normalizeStream(stream: SourceStream, providerLabel: string): SourceStr
 
 function prefixName(name: string): string {
   if (!name) {
-    return '[GuIndex]';
+    return '[Brindex]';
   }
-  if (/\bGuIndex\b/i.test(name)) {
+  if (/\bBrindex\b/i.test(name)) {
     return name;
   }
-  return `[GuIndex] ${name}`;
+  return `[Brindex] ${name}`;
 }
 
 function collectLines(...values: Array<string | undefined>): string[] {
@@ -181,7 +198,7 @@ function collectLines(...values: Array<string | undefined>): string[] {
 function pickFileName(
   existing?: string,
   hinted?: string,
-  lines: string[] = []
+  lines: string[] = [],
 ): string | undefined {
   const candidates = [existing, hinted, ...lines];
   for (const candidate of candidates) {
@@ -220,7 +237,7 @@ function pickDetailUrl(
   externalUrl: string | undefined,
   detailUrl: string | undefined,
   streamUrl: string | undefined,
-  lines: string[] = []
+  lines: string[] = [],
 ): string | undefined {
   const urls = extractUrls(lines);
   const candidates = [...urls, detailUrl, externalUrl, streamUrl].filter(Boolean) as string[];
@@ -284,7 +301,7 @@ function pickSource(
   existing: string | undefined,
   name: string | undefined,
   lines: string[],
-  detailUrl?: string
+  detailUrl?: string,
 ): string | undefined {
   if (existing && existing.trim()) {
     return existing.trim();
@@ -345,7 +362,7 @@ function extractSourceFromLine(line: string): string | undefined {
 }
 
 function sanitizeSource(value: string): string | undefined {
-  const cleaned = value.trim().replace(/^[\[\(]+|[\]\)]+$/g, '');
+  const cleaned = value.trim().replace(/^[[(]+|[\])]+$/g, '');
   return cleaned || undefined;
 }
 
@@ -392,7 +409,7 @@ function normalizeResolution(value?: string): string | undefined {
 function pickSize(
   existing: number | undefined,
   hinted: number | undefined,
-  lines: string[]
+  lines: string[],
 ): number | undefined {
   if (Number.isFinite(existing ?? NaN)) {
     return existing;
@@ -430,7 +447,7 @@ function pickSeeders(existing: number | undefined, lines: string[]): number | un
   }
 
   const combined = lines.join(' ');
-  const seedMatch = combined.match(/(?:seeders?|seeds?)\s*[:\-]?\s*(\d{1,7})/i);
+  const seedMatch = combined.match(/(?:seeders?|seeds?)\s*[:-]?\s*(\d{1,7})/i);
   if (seedMatch?.[1]) {
     return Number(seedMatch[1]);
   }
@@ -447,7 +464,7 @@ function pickInfoHash(
   existing: string | undefined,
   magnet: string | undefined,
   url: string | undefined,
-  bingeGroup: string | undefined
+  bingeGroup: string | undefined,
 ): string | undefined {
   if (existing && existing.trim()) {
     return existing.trim().toLowerCase();

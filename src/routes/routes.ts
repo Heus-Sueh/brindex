@@ -1,47 +1,31 @@
-
 /**
  * Routes
  */
 
 import Fastify from 'fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import pino from 'pino';
 import path from 'path';
-import stremioAddonSdk from 'stremio-addon-sdk';
 import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController } from '../controllers/stream-controller.js';
-import { ConfigService } from '../services/config-service.js';
 import { StreamService } from '../services/stream-service.js';
-import type { StreamRequest } from '../models/stream-model.js';
-
-const { addonBuilder } = stremioAddonSdk;
 
 export function setupRoutes() {
-  const config = ConfigService.loadConfig();
   const fastify = Fastify({ logger: false });
 
   // Register CORS plugin
-
-// Register CORS plugin
   fastify.register(import('@fastify/cors'), {
     origin: true,
-    credentials: true
+    credentials: true,
   });
 
   // Register static file plugin
   fastify.register(import('@fastify/static'), {
-    root: path.resolve('public')
+    root: path.resolve('public'),
   });
 
   // Initialize controllers
   const configController = new ConfigController();
   const streamController = new StreamController();
-
-  // Initialize addon builder
-  const builder = new addonBuilder(configController.createAddonManifest() as any);
-  builder.defineStreamHandler(async (args: StreamRequest) => {
-    return streamController.handleStreamRequest(args);
-  });
 
   /**
    * ✅ Suporte a tokens do Real-Debrid no caminho
@@ -51,10 +35,16 @@ export function setupRoutes() {
     const query = req.query as any;
     const debridSelection = StreamService.resolveDebridSelection({
       query,
-      headers: req.headers
+      headers: req.headers,
     });
 
     const manifest = configController.createAddonManifest(!!debridSelection.token);
+    reply.send(manifest);
+  });
+
+  // Modo P2P direto (sem Debrid)
+  fastify.all('/p2p/manifest.json', async (_req, reply) => {
+    const manifest = configController.createAddonManifest(true, { p2p: true });
     reply.send(manifest);
   });
 
@@ -66,7 +56,7 @@ export function setupRoutes() {
     const debridSelection = StreamService.resolveDebridSelection({
       query,
       headers: req.headers,
-      routeParams: { token }
+      routeParams: { token },
     });
     const manifest = configController.createAddonManifest(!!debridSelection.token);
     reply.send(manifest);
@@ -80,7 +70,7 @@ export function setupRoutes() {
     const debridSelection = StreamService.resolveDebridSelection({
       query: { ...query, debridProvider: provider, token: token },
       headers: req.headers,
-      routeParams: { token: token }
+      routeParams: { token: token },
     });
 
     const manifest = configController.createAddonManifest(!!debridSelection.token);
@@ -91,21 +81,19 @@ export function setupRoutes() {
     const query = req.query as any;
     const selection = StreamService.resolveDebridSelection({
       query,
-      headers: req.headers
+      headers: req.headers,
     });
-    
-    reply
-      .type('text/html')
-      .send(
-        configController.generateConfigHTML(
-          {
-            debridProvider: selection.provider,
-            realdebridToken: selection.realdebridToken,
-            torboxToken: selection.torboxToken
-          },
-          true
-        )
-      );
+
+    reply.type('text/html').send(
+      configController.generateConfigHTML(
+        {
+          debridProvider: selection.provider,
+          realdebridToken: selection.realdebridToken,
+          torboxToken: selection.torboxToken,
+        },
+        true,
+      ),
+    );
   });
 
   fastify.get('/', async (_req, reply) => {
@@ -118,12 +106,12 @@ export function setupRoutes() {
     const query = req.query as any;
     const debridSelection = StreamService.resolveDebridSelection({
       query,
-      headers: req.headers
+      headers: req.headers,
     });
 
     try {
       const extra: { realdebridToken?: string; torboxToken?: string; debridProvider?: string } = {
-        debridProvider: debridSelection.provider
+        debridProvider: debridSelection.provider,
       };
       if (debridSelection.realdebridToken) {
         extra.realdebridToken = debridSelection.realdebridToken;
@@ -138,7 +126,30 @@ export function setupRoutes() {
       const result = await streamController.handleStreamRequest({ type, id, extra });
       reply.send(result);
     } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `[Brindex] ❌ Erro no endpoint de stream: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      reply.send({ streams: [] });
+    }
+  });
+
+  // Modo P2P direto (sem Debrid): /p2p/stream/:type/:id.json
+  fastify.all('/p2p/stream/:type/:id.json', async (req, reply) => {
+    const { type, id } = req.params as any;
+    const query = req.query as any;
+
+    try {
+      const extra: { p2pMode: boolean; forceFresh?: boolean } = { p2pMode: true };
+      if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
+        extra.forceFresh = true;
+      }
+
+      const result = await streamController.handleStreamRequest({ type, id, extra });
+      reply.send(result);
+    } catch (error) {
+      console.error(
+        `[Brindex] ❌ Erro no endpoint de stream (P2P): ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       reply.send({ streams: [] });
     }
   });
@@ -151,13 +162,13 @@ export function setupRoutes() {
     const debridSelection = StreamService.resolveDebridSelection({
       query,
       headers: req.headers,
-      routeParams: { token }
+      routeParams: { token },
     });
 
     try {
-      const extra: { 
-        realdebridToken?: string; 
-        torboxToken?: string; 
+      const extra: {
+        realdebridToken?: string;
+        torboxToken?: string;
         debridProvider?: string;
         token?: string;
         forceFresh?: boolean;
@@ -165,7 +176,7 @@ export function setupRoutes() {
         debridProvider: debridSelection.provider,
         token: debridSelection.token,
         torboxToken: debridSelection.torboxToken,
-        realdebridToken: debridSelection.realdebridToken
+        realdebridToken: debridSelection.realdebridToken,
       };
 
       if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
@@ -175,7 +186,9 @@ export function setupRoutes() {
       const result = await streamController.handleStreamRequest({ type, id, extra });
       reply.send(result);
     } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream (legacy): ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `[Brindex] ❌ Erro no endpoint de stream (legacy): ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       reply.send({ streams: [] });
     }
   });
@@ -188,13 +201,13 @@ export function setupRoutes() {
     const debridSelection = StreamService.resolveDebridSelection({
       query: { ...query, debridProvider: provider, token: token },
       headers: req.headers,
-      routeParams: { token: token }
+      routeParams: { token: token },
     });
 
     try {
-      const extra: { 
-        realdebridToken?: string; 
-        torboxToken?: string; 
+      const extra: {
+        realdebridToken?: string;
+        torboxToken?: string;
         debridProvider?: string;
         token?: string;
         forceFresh?: boolean;
@@ -202,7 +215,7 @@ export function setupRoutes() {
         debridProvider: debridSelection.provider,
         token: debridSelection.token,
         torboxToken: debridSelection.torboxToken,
-        realdebridToken: debridSelection.realdebridToken
+        realdebridToken: debridSelection.realdebridToken,
       };
 
       if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
@@ -212,7 +225,9 @@ export function setupRoutes() {
       const result = await streamController.handleStreamRequest({ type, id, extra });
       reply.send(result);
     } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream (/provider/token): ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `[Brindex] ❌ Erro no endpoint de stream (/provider/token): ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       reply.send({ streams: [] });
     }
   });
@@ -221,7 +236,7 @@ export function setupRoutes() {
     reply
       .status(204)
       .header('cache-control', 'no-store, max-age=0')
-      .header('x-guindex-probe', 'ok')
+      .header('x-brindex-probe', 'ok')
       .send();
   };
 
@@ -232,14 +247,11 @@ export function setupRoutes() {
     originalUrl?: string,
     provider?: string,
     linkType?: string,
-    ctx?: string
+    ctx?: string,
   ) => {
     try {
       const context = StreamService.decodeStreamContext(ctx);
-      const debridProvider = StreamService.extractDebridProvider(
-        { debridProvider: provider },
-        {}
-      );
+      const debridProvider = StreamService.extractDebridProvider({ debridProvider: provider }, {});
       const resolvedProvider = debridProvider ?? 'realdebrid';
 
       if (resolvedProvider === 'torbox' && linkType === 'webdl' && originalUrl) {
@@ -247,7 +259,7 @@ export function setupRoutes() {
           url: originalUrl,
           token,
           provider: resolvedProvider,
-          context
+          context,
         });
         reply.redirect(directUrl);
         return;
@@ -262,11 +274,13 @@ export function setupRoutes() {
         magnet,
         token,
         provider: resolvedProvider,
-        context
+        context,
       });
       reply.redirect(directUrl);
     } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no processamento do magnet: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `[Brindex] ❌ Erro no processamento do magnet: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       reply.status(500).send({ error: 'Failed to process magnet link' });
     }
   };
@@ -282,7 +296,7 @@ export function setupRoutes() {
 
   const registerResolveRoute = (
     url: string,
-    extractor: (req: FastifyRequest) => ResolveRouteValues
+    extractor: (req: FastifyRequest) => ResolveRouteValues,
   ) => {
     fastify.route({
       method: ['GET', 'HEAD'],
@@ -309,7 +323,9 @@ export function setupRoutes() {
             return;
           }
           await handleResolveRequest(reply, token, undefined, originalUrl, provider, linkType, ctx);
-          console.info(`[GuIndex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`);
+          console.info(
+            `[Brindex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`,
+          );
           return;
         }
 
@@ -319,16 +335,21 @@ export function setupRoutes() {
         }
 
         await handleResolveRequest(reply, token, magnet, undefined, provider, linkType, ctx);
-        console.info(`[GuIndex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`);
-      }
+        console.info(
+          `[Brindex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`,
+        );
+      },
     });
   };
 
   registerResolveRoute('/resolve', (req) => {
     const query = req.query as any;
     const provider = query.debridProvider ?? query.provider;
-    const token = query.token || 
-                  (provider === 'torbox' ? (query.torboxToken || query.tbToken) : (query.realdebridToken || query.rdToken));
+    const token =
+      query.token ||
+      (provider === 'torbox'
+        ? query.torboxToken || query.tbToken
+        : query.realdebridToken || query.rdToken);
 
     return {
       token: token,
@@ -336,20 +357,26 @@ export function setupRoutes() {
       provider: provider,
       ctx: query.ctx,
       url: query.url,
-      linkType: query.linkType
+      linkType: query.linkType,
     };
   });
 
   registerResolveRoute('/resolve/:token/:magnet', (req) => {
     const params = req.params as { token?: string; magnet?: string };
-    const query = req.query as { ctx?: string; debridProvider?: string; provider?: string; url?: string; linkType?: string };
+    const query = req.query as {
+      ctx?: string;
+      debridProvider?: string;
+      provider?: string;
+      url?: string;
+      linkType?: string;
+    };
     return {
       token: params.token,
       magnet: params.magnet,
       provider: query.debridProvider ?? query.provider,
       ctx: query.ctx,
       url: query.url,
-      linkType: query.linkType
+      linkType: query.linkType,
     };
   });
 
@@ -363,7 +390,7 @@ export function setupRoutes() {
       magnet: query.magnet,
       ctx: query.ctx,
       url: query.url,
-      linkType: query.linkType
+      linkType: query.linkType,
     };
   });
 

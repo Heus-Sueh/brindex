@@ -14,7 +14,7 @@ export type TorboxDownloadState =
   | 'cached'
   | 'metaDL'
   | 'checkingResumeData'
-  | string;
+  | (string & {});
 
 export interface TorboxFile {
   id?: number;
@@ -71,18 +71,21 @@ export class TorboxClient {
   constructor(options: TorboxClientOptions) {
     this.token = options.token;
     this.baseUrl = (options.baseUrl || 'https://api.torbox.app').replace(/\/$/, '');
-    this.userAgent = options.userAgent || 'guindex-rd';
+    this.userAgent = options.userAgent || 'brindex-rd';
   }
 
   private headers(): Record<string, string> {
     return {
       Authorization: `Bearer ${this.token}`,
       'X-API-Key': this.token,
-      'User-Agent': this.userAgent
+      'User-Agent': this.userAgent,
     };
   }
 
-  private async get<T>(path: string, search?: Record<string, string | number | boolean | string[]>): Promise<T> {
+  private async get<T>(
+    path: string,
+    search?: Record<string, string | number | boolean | string[]>,
+  ): Promise<T> {
     const url = new URL(this.baseUrl + path);
     if (search) {
       for (const [key, value] of Object.entries(search)) {
@@ -98,7 +101,7 @@ export class TorboxClient {
     const res = await request(url.toString(), {
       headers: this.headers(),
       headersTimeout: this.requestTimeout,
-      bodyTimeout: this.requestTimeout
+      bodyTimeout: this.requestTimeout,
     });
     const bodyText = await res.body.text();
 
@@ -124,11 +127,11 @@ export class TorboxClient {
       method: 'POST',
       headers: {
         ...this.headers(),
-        'Content-Type': 'application/x-www-form-urlencoded'
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: formData.toString(),
       headersTimeout: this.requestTimeout,
-      bodyTimeout: this.requestTimeout
+      bodyTimeout: this.requestTimeout,
     });
 
     const bodyText = await res.body.text();
@@ -148,14 +151,14 @@ export class TorboxClient {
     return this.get<CheckCachedItem[]>('/v1/api/torrents/checkcached', {
       hash: hashes,
       format: 'list',
-      list_files: listFiles
+      list_files: listFiles,
     });
   }
 
   async createTorrent(magnet: string): Promise<{ torrent_id: number; hash: string }> {
     return this.post<{ torrent_id: number; hash: string }>('/v1/api/torrents/createtorrent', {
       magnet,
-      allow_zip: false
+      allow_zip: false,
     });
   }
 
@@ -163,7 +166,11 @@ export class TorboxClient {
     return this.get<TorboxTorrent>('/v1/api/torrents/mylist', { id, bypass_cache: true });
   }
 
-  async requestDownloadLink(params: { torrentId: number; fileId?: number; userIp?: string }): Promise<string> {
+  async requestDownloadLink(params: {
+    torrentId: number;
+    fileId?: number;
+    userIp?: string;
+  }): Promise<string> {
     const url = new URL(this.baseUrl + '/v1/api/torrents/requestdl');
     url.searchParams.set('token', this.token);
     url.searchParams.set('torrent_id', String(params.torrentId));
@@ -173,9 +180,8 @@ export class TorboxClient {
 
     const res = await request(url.toString(), {
       headers: this.headers(),
-      maxRedirections: 2,
       headersTimeout: this.requestTimeout,
-      bodyTimeout: this.requestTimeout
+      bodyTimeout: this.requestTimeout,
     });
     const locationHeader = res.headers['location'];
     const text = await res.body.text();
@@ -193,7 +199,7 @@ export class TorboxClient {
           success: json?.success,
           error: json?.error,
           detail: json?.detail,
-          link: parsedLink
+          link: parsedLink,
         });
       } catch (e) {
         console.debug('[TorBox] requestDownloadLink JSON parse error', e);
@@ -208,7 +214,7 @@ export class TorboxClient {
       fileId: params.fileId,
       location,
       linkCandidate,
-      bodyPreview
+      bodyPreview,
     });
 
     if (res.statusCode >= 400 || !linkCandidate) {
@@ -219,14 +225,20 @@ export class TorboxClient {
 
   async checkWebDlCached(hashes: string[]): Promise<CheckCachedItem[]> {
     if (!hashes.length) return [];
-    return this.get<CheckCachedItem[]>('/v1/api/webdl/checkcached', { hash: hashes, format: 'list' });
+    return this.get<CheckCachedItem[]>('/v1/api/webdl/checkcached', {
+      hash: hashes,
+      format: 'list',
+    });
   }
 
-  async createWebDl(link: string, name?: string): Promise<{ webdownload_id: number; hash: string }> {
+  async createWebDl(
+    link: string,
+    name?: string,
+  ): Promise<{ webdownload_id: number; hash: string }> {
     return this.post<{ webdownload_id: number; hash: string }>('/v1/api/webdl/createwebdownload', {
       link,
       name: name ?? '',
-      as_queued: false
+      as_queued: false,
     });
   }
 
@@ -234,7 +246,11 @@ export class TorboxClient {
     return this.get<TorboxWebDl>('/v1/api/webdl/mylist', { id, bypass_cache: true });
   }
 
-  async requestWebDlLink(params: { webId: number; fileId?: number; userIp?: string }): Promise<string> {
+  async requestWebDlLink(params: {
+    webId: number;
+    fileId?: number;
+    userIp?: string;
+  }): Promise<string> {
     const url = new URL(this.baseUrl + '/v1/api/webdl/requestdl');
     url.searchParams.set('token', this.token);
     url.searchParams.set('web_id', String(params.webId));
@@ -246,7 +262,6 @@ export class TorboxClient {
       headers: this.headers(),
       headersTimeout: this.requestTimeout,
       bodyTimeout: this.requestTimeout,
-      maxRedirections: 2
     });
     const locationHeader = res.headers['location'];
     const text = await res.body.text();
@@ -264,7 +279,7 @@ export class TorboxClient {
           success: json?.success,
           error: json?.error,
           detail: json?.detail,
-          link: parsedLink
+          link: parsedLink,
         });
       } catch (e) {
         console.debug('[TorBox] requestWebDlLink JSON parse error', e);
@@ -279,7 +294,7 @@ export class TorboxClient {
       fileId: params.fileId,
       location,
       linkCandidate,
-      bodyPreview
+      bodyPreview,
     });
 
     if (res.statusCode >= 400 || !linkCandidate) {

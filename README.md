@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/GuickerZ/guindex/main/public/guindex-logo.png" width="180" alt="GuIndex Logo">
+  <img src="public/brindex-logo.png" width="180" alt="Brindex Logo">
 </p>
 
 <p align="center">
-  <strong>GuIndex</strong><br>
+  <strong>Brindex</strong><br>
   <em>Addon Stremio para conteudo brasileiro via Real-Debrid / TorBox</em>
 </p>
 
@@ -25,9 +25,17 @@
 
 ## O que e?
 
-O **GuIndex** e um addon para o [Stremio](https://www.stremio.com/) focado em conteudo brasileiro. Ele conecta um indexador de torrents BR a servicos de debrid (Real-Debrid / TorBox), entregando streams em qualidade sem depender de seeders nem P2P.
+O **Brindex** e um addon para o [Stremio](https://www.stremio.com/) focado em conteudo brasileiro. Ele conecta um indexador de torrents BR a servicos de debrid (Real-Debrid / TorBox), entregando streams em qualidade sem depender de seeders nem P2P.
 
-Diferente de outras solucoes que exigem Prowlarr, Jackett ou configuracoes complexas, o GuIndex funciona direto: instala no Stremio e assiste.
+Diferente de outras solucoes que exigem Prowlarr, Jackett ou configuracoes complexas, o Brindex funciona direto: instala no Stremio e assiste.
+
+### Precisa de servico Debrid?
+
+- **Opcional!** Agora voce pode escolher na pagina `/configure`:
+  - **TorBox ou Real-Debrid (recomendado):** entrega links HTTP diretos sem depender de seeders e funciona em qualquer cliente (incluindo Stremio Web).
+  - **Sem Debrid (P2P Direto):** gera o manifesto em `/p2p/manifest.json` (`behaviorHints.p2p: true`, `configurationRequired: false`) e retorna magnets diretos rotulados como `[P2P] Brindex` em `/p2p/stream/:type/:id.json` (funciona no Stremio Desktop/Android; no Stremio Web requer o Stremio Service local).
+
+> Documentacao detalhada: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (arquitetura e modulos) e [`CONTRIBUTING.md`](CONTRIBUTING.md) (guia de contribuicao).
 
 ### Funcionalidades
 
@@ -51,7 +59,7 @@ Diferente de outras solucoes que exigem Prowlarr, Jackett ou configuracoes compl
 Stremio/AIOStreams
        │
        ▼
-   GuIndex (Vercel/VPS)
+   Brindex (Vercel/VPS)
        │
        ├──── Fase 1: /search (Meilisearch cache, <10ms)
        │         │
@@ -101,14 +109,14 @@ Stremio/AIOStreams
 
 ### Mapa de indexers
 
-| Indexer | Status | Velocidade (Pós-Cache) | Notas |
-|---------|:----:|:----------:|-------|
-| `torrent-dos-filmes` | 🟢 Ativo | < 10ms | Excelente para dual-áudio |
-| `starck-filmes` | 🟢 Ativo | < 10ms | Resultados precisos e lançamentos |
-| `vaca_torrent` | 🟢 Ativo | < 10ms | Forte em conteúdo exclusivo |
-| `rede_torrent` | 🟢 Ativo | < 10ms | Bom equilíbrio geral |
-| `bludv` | 🟢 Ativo | < 10ms | Mestre em qualidade 4K / x265 |
-| `comando_torrents` | 🟢 Ativo | < 10ms | O clássico brasileiro |
+| Indexer              |  Status  | Velocidade (Pós-Cache) | Notas                             |
+| -------------------- | :------: | :--------------------: | --------------------------------- |
+| `torrent-dos-filmes` | 🟢 Ativo |         < 10ms         | Excelente para dual-áudio         |
+| `starck-filmes`      | 🟢 Ativo |         < 10ms         | Resultados precisos e lançamentos |
+| `vaca_torrent`       | 🟢 Ativo |         < 10ms         | Forte em conteúdo exclusivo       |
+| `rede_torrent`       | 🟢 Ativo |         < 10ms         | Bom equilíbrio geral              |
+| `bludv`              | 🟢 Ativo |         < 10ms         | Mestre em qualidade 4K / x265     |
+| `comando_torrents`   | 🟢 Ativo |         < 10ms         | O clássico brasileiro             |
 
 > Os indexers que nao suportam IMDB recebem queries com titulo textual (EN e PT-BR) em vez de `ttXXXXXXX`. A resolucao PT-BR via TMDB e essencial para maximizar hits nesses indexers.
 
@@ -124,7 +132,19 @@ Stremio/AIOStreams
 - A inferência de idioma combina campos estruturados (`stream.context`), `description`, `fileName` e `title` para detectar corretamente `Dual Audio` e marcar `Portuguese + English` quando apropriado.
 - Restrições e timeouts são configuráveis via variaveis de ambiente (ver seção Configuracao). O comportamento padrão tenta retornar resultados rápidos mas continua warming em background para popular o cache.
 
-## Testes de tempo (midpatch)
+## Testes Automatizados
+
+### Testes unitarios e de integracao (offline)
+
+A suite principal usa **Vite+ (`vp test` / Vitest 5)** e valida cache TTL/LRU, selecao de arquivos/episodios BR, deteccao de idiomas, protecao XSS, rotas Fastify e integracao do `TorrentIndexerProvider` com servidor mock local:
+
+```bash
+npm test          # executa vp test run (Vitest via Vite+)
+npm run check     # executa vp check (Oxfmt + Oxlint type-aware + typecheck)
+npm run build     # executa vp pack (tsdown → dist/server.js)
+```
+
+### Testes de tempo (midpatch)
 
 Inclui um utilitário `tests/midpatch-timings.mjs` que:
 
@@ -156,13 +176,13 @@ O teste chama o endpoint com `fresh=1` para ignorar caches locais e usa `MIDPATC
   <a href="https://github.com/felipemarinho97/torrent-indexer"><img src="https://img.shields.io/github/stars/felipemarinho97/torrent-indexer?style=for-the-badge&color=f59e0b&labelColor=111118&label=torrent-indexer%20stars" alt="torrent-indexer stars"></a>
 </p>
 
-O GuIndex usa uma **instancia self-hosted** do torrent-indexer rodando em VPS propria com Docker, junto com Meilisearch (cache de busca), Redis (cache de sessoes), e FlareSolverr (bypass Cloudflare).
+O Brindex usa uma **instancia self-hosted** do torrent-indexer rodando em VPS propria com Docker, junto com Meilisearch (cache de busca), Redis (cache de sessoes), e FlareSolverr (bypass Cloudflare).
 
 ---
 
 ## Scripts de Automação (Novo!)
 
-O GuIndex v2.2.0 introduziu scripts para popular e manter o banco de dados do Meilisearch "quente" automaticamente:
+O Brindex v2.2.0 introduziu scripts para popular e manter o banco de dados do Meilisearch "quente" automaticamente:
 
 - `npm run populate:latest` — Varre os lançamentos recentes da página principal de todos os trackers. (Recomendado rodar a cada 8h).
 - `npm run populate:tmdb` — Varre as tendências atuais de séries e filmes no TMDB e pré-busca tudo. (Recomendado rodar a cada 24h).
@@ -270,13 +290,13 @@ networks:
 
 ### Otimizacoes aplicadas
 
-| Parametro | Valor | Motivo |
-|-----------|-------|--------|
-| `REQUEST_TIMEOUT_MILLISECONDS` | `8000` | Backend aborta scraping apos 8s e retorna o que ja tem |
-| `FLARESOLVERR_POOL_SIZE` | `4` | 4 sessoes Chrome em vez de 12 (economiza ~1.5GB RAM) |
-| `FLARESOLVERR_TIMEOUT_SECONDS` | `30` | Nao trava em sites lentos |
-| Redis `maxmemory` | `256mb` | LRU eviction impede crescimento indefinido |
-| Memory limits | Por container | Impede que um servico derrube os outros |
+| Parametro                      | Valor         | Motivo                                                 |
+| ------------------------------ | ------------- | ------------------------------------------------------ |
+| `REQUEST_TIMEOUT_MILLISECONDS` | `8000`        | Backend aborta scraping apos 8s e retorna o que ja tem |
+| `FLARESOLVERR_POOL_SIZE`       | `4`           | 4 sessoes Chrome em vez de 12 (economiza ~1.5GB RAM)   |
+| `FLARESOLVERR_TIMEOUT_SECONDS` | `30`          | Nao trava em sites lentos                              |
+| Redis `maxmemory`              | `256mb`       | LRU eviction impede crescimento indefinido             |
+| Memory limits                  | Por container | Impede que um servico derrube os outros                |
 
 Consulte o [README do torrent-indexer](https://github.com/felipemarinho97/torrent-indexer) para mais detalhes sobre os sites suportados.
 
@@ -310,12 +330,10 @@ npm run build
 npm start
 ```
 
-### Opcao 4: Cloud
+### Opcao 4: Container / VPS
 
-| Plataforma | Arquivo | Deploy |
-|-----------|---------|--------|
-| **Vercel** | `vercel.json` | Fork + import no Vercel |
-| **Render** | `render.yaml` | Fork + new Web Service |
+| Plataforma | Arquivo      | Deploy                   |
+| ---------- | ------------ | ------------------------ |
 | **Docker** | `Dockerfile` | Qualquer host com Docker |
 
 > Em producao, defina `BASE_URL` com o dominio publico da sua instancia.
@@ -328,84 +346,84 @@ npm start
 
 #### Servidor
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `PORT` | `7000` | Porta do servidor |
-| `BASE_URL` | — | **(obrigatoria em prod)** URL publica da instancia |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| Variavel    | Padrao | Descricao                                          |
+| ----------- | ------ | -------------------------------------------------- |
+| `PORT`      | `7000` | Porta do servidor                                  |
+| `BASE_URL`  | —      | **(obrigatoria em prod)** URL publica da instancia |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`                   |
 
 #### Torrent Indexer — conexao
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORRENT_INDEXER_URL` | `http://127.0.0.1:8090` | URL do torrent-indexer local (sobrescreva em deploy) |
-| `TORRENT_INDEXER_ENABLE_FALLBACK` | `true` | Ativa scraping live nos `/indexers/{nome}` alem do cache `/search` |
+| Variavel                          | Padrao                  | Descricao                                                          |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------------ |
+| `TORRENT_INDEXER_URL`             | `http://127.0.0.1:8090` | URL do torrent-indexer local (sobrescreva em deploy)               |
+| `TORRENT_INDEXER_ENABLE_FALLBACK` | `true`                  | Ativa scraping live nos `/indexers/{nome}` alem do cache `/search` |
 
 #### Fontes de addon (opcional)
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `STREMIO_ADDON_SOURCES` | `[]` | Lista JSON de addons extras no formato `[{"name":"Name","url":"https://example.com/manifest.json"}]` (opcional) |
+| Variavel                | Padrao | Descricao                                                                                                       |
+| ----------------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
+| `STREMIO_ADDON_SOURCES` | `[]`   | Lista JSON de addons extras no formato `[{"name":"Name","url":"https://example.com/manifest.json"}]` (opcional) |
 
 #### Torrent Indexer — busca
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORRENT_INDEXER_MAX_QUERY_TIME_MS` | `18000` | Orcamento maximo de tempo total por busca de streams (ms) |
-| `TORRENT_INDEXER_FALLBACK_TIMEOUT_MS` | `12000` | Timeout por request individual ao indexer (ms) |
-| `TORRENT_INDEXER_FALLBACK_CONCURRENCY` | `5` | Quantos indexers consultar em paralelo |
-| `TORRENT_INDEXER_FALLBACK_MAX_INDEXERS` | `0` | Maximo de indexers (0 = todos ativos) |
-| `TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT` | `0` | Limite de resultados por indexer quando consultando `/indexers/{name}` (0 = sem limite). **OBS**: o endpoint `/indexers/all` não deve receber `limit`; o controle por-indexer é aplicado nas chamadas individuais do slow-path. |
-| `TORRENT_INDEXER_TARGET_STREAMS` | `12` | Quantidade alvo para encerrar cedo com diversidade |
-| `TORRENT_INDEXER_MAX_DYNAMIC_QUERIES` | `10` | Limite de queries dinamicas para melhorar recall |
-| `TORRENT_INDEXER_MAX_STREAMS_PER_SOURCE` | `50` | Maximo de streams por fonte (evita monopolio) |
+| Variavel                                     | Padrao  | Descricao                                                                                                                                                                                                                       |
+| -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TORRENT_INDEXER_MAX_QUERY_TIME_MS`          | `18000` | Orcamento maximo de tempo total por busca de streams (ms)                                                                                                                                                                       |
+| `TORRENT_INDEXER_FALLBACK_TIMEOUT_MS`        | `12000` | Timeout por request individual ao indexer (ms)                                                                                                                                                                                  |
+| `TORRENT_INDEXER_FALLBACK_CONCURRENCY`       | `5`     | Quantos indexers consultar em paralelo                                                                                                                                                                                          |
+| `TORRENT_INDEXER_FALLBACK_MAX_INDEXERS`      | `0`     | Maximo de indexers (0 = todos ativos)                                                                                                                                                                                           |
+| `TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT` | `0`     | Limite de resultados por indexer quando consultando `/indexers/{name}` (0 = sem limite). **OBS**: o endpoint `/indexers/all` não deve receber `limit`; o controle por-indexer é aplicado nas chamadas individuais do slow-path. |
+| `TORRENT_INDEXER_TARGET_STREAMS`             | `12`    | Quantidade alvo para encerrar cedo com diversidade                                                                                                                                                                              |
+| `TORRENT_INDEXER_MAX_DYNAMIC_QUERIES`        | `10`    | Limite de queries dinamicas para melhorar recall                                                                                                                                                                                |
+| `TORRENT_INDEXER_MAX_STREAMS_PER_SOURCE`     | `50`    | Maximo de streams por fonte (evita monopolio)                                                                                                                                                                                   |
 
 #### Torrent Indexer — busca hibrida (2 fases)
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORRENT_INDEXER_HYBRID_MIN_RESULTS` | `2` | Minimo de resultados do `/search` para pular a Fase 2 |
-| `TORRENT_INDEXER_HYBRID_MIN_INDEXERS` | `2` | Minimo de fontes distintas no `/search` para pular a Fase 2 |
+| Variavel                              | Padrao | Descricao                                                   |
+| ------------------------------------- | ------ | ----------------------------------------------------------- |
+| `TORRENT_INDEXER_HYBRID_MIN_RESULTS`  | `2`    | Minimo de resultados do `/search` para pular a Fase 2       |
+| `TORRENT_INDEXER_HYBRID_MIN_INDEXERS` | `2`    | Minimo de fontes distintas no `/search` para pular a Fase 2 |
 
 #### Torrent Indexer — saude de fontes
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORRENT_INDEXER_DISABLED_INDEXERS` | — | Lista CSV de indexers desativados |
-| `TORRENT_INDEXER_FAILURE_THRESHOLD` | `2` | Falhas consecutivas antes de cooldown |
+| Variavel                              | Padrao   | Descricao                             |
+| ------------------------------------- | -------- | ------------------------------------- |
+| `TORRENT_INDEXER_DISABLED_INDEXERS`   | —        | Lista CSV de indexers desativados     |
+| `TORRENT_INDEXER_FAILURE_THRESHOLD`   | `2`      | Falhas consecutivas antes de cooldown |
 | `TORRENT_INDEXER_FAILURE_COOLDOWN_MS` | `900000` | Tempo de cooldown apos falhas (15min) |
 
 ### 🌍 Fila Global de Raspagem (Global Queue)
 
-| Variavel | Padrao | Descricao |
-|---|---|---|
-| `TORRENT_INDEXER_GLOBAL_QUEUE_CONCURRENCY` | `1` | Quantidade de raspagens em segundo plano simultaneas |
-| `TORRENT_INDEXER_GLOBAL_QUEUE_DELAY_MS` | `1500` | Tempo de descanso entre raspagens (ms) |
+| Variavel                                   | Padrao | Descricao                                            |
+| ------------------------------------------ | ------ | ---------------------------------------------------- |
+| `TORRENT_INDEXER_GLOBAL_QUEUE_CONCURRENCY` | `1`    | Quantidade de raspagens em segundo plano simultaneas |
+| `TORRENT_INDEXER_GLOBAL_QUEUE_DELAY_MS`    | `1500` | Tempo de descanso entre raspagens (ms)               |
 
 #### Torrent Indexer — cache
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORRENT_INDEXER_SEARCH_CACHE_TTL_MS` | `120000` | TTL do cache de busca em memoria (2min) |
-| `TORRENT_INDEXER_INDEXERS_CACHE_TTL_MS` | `600000` | TTL do cache da lista de indexers (10min) |
-| `TORRENT_INDEXER_LOCALIZED_TITLE_CACHE_TTL_MS` | `604800000` | TTL do cache TMDB (7 dias) |
+| Variavel                                       | Padrao      | Descricao                                 |
+| ---------------------------------------------- | ----------- | ----------------------------------------- |
+| `TORRENT_INDEXER_SEARCH_CACHE_TTL_MS`          | `120000`    | TTL do cache de busca em memoria (2min)   |
+| `TORRENT_INDEXER_INDEXERS_CACHE_TTL_MS`        | `600000`    | TTL do cache da lista de indexers (10min) |
+| `TORRENT_INDEXER_LOCALIZED_TITLE_CACHE_TTL_MS` | `604800000` | TTL do cache TMDB (7 dias)                |
 
 #### TMDB (resolucao de titulos PT-BR)
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TMDB_API_KEY` | — | Chave da API TMDB (v3) |
-| `TMDB_PAGES` | `5` | Quantidade de páginas para rodar no `npm run populate:tmdb` |
-| `TORRENT_INDEXER_TMDB_TIMEOUT_MS` | `5000` | Timeout de consulta ao TMDB |
+| Variavel                          | Padrao | Descricao                                                   |
+| --------------------------------- | ------ | ----------------------------------------------------------- |
+| `TMDB_API_KEY`                    | —      | Chave da API TMDB (v3)                                      |
+| `TMDB_PAGES`                      | `5`    | Quantidade de páginas para rodar no `npm run populate:tmdb` |
+| `TORRENT_INDEXER_TMDB_TIMEOUT_MS` | `5000` | Timeout de consulta ao TMDB                                 |
 
 > A chave TMDB e **altamente recomendada**. Sem ela, indexers como `starck-filmes` e `vaca_torrent` (que nao suportam IMDB) terao cobertura muito menor para titulos que diferem entre EN e PT-BR (ex: "Wednesday" → "Wandinha", "Inside Out 2" → "Divertida Mente 2").
 
 #### Debrid
 
-| Variavel | Padrao | Descricao |
-|----------|--------|-----------|
-| `TORBOX_WAIT_VIDEO_URL` | — | Video de espera enquanto TorBox processa |
-| `TORBOX_STREAM_LIMIT` | `15` | Limite de streams TorBox |
+| Variavel                | Padrao | Descricao                                |
+| ----------------------- | ------ | ---------------------------------------- |
+| `TORBOX_WAIT_VIDEO_URL` | —      | Video de espera enquanto TorBox processa |
+| `TORBOX_STREAM_LIMIT`   | `15`   | Limite de streams TorBox                 |
 
 ### Perfil recomendado para VPS
 
@@ -461,15 +479,15 @@ https://seu-dominio.com/torbox/SEU_TOKEN/manifest.json
 
 ### Uso com AIOStreams
 
-O GuIndex e compativel com o [AIOStreams](https://github.com/Viren070/AIOStreams). Adicione como addon customizado usando a URL do manifest.
+O Brindex e compativel com o [AIOStreams](https://github.com/Viren070/AIOStreams). Adicione como addon customizado usando a URL do manifest.
 
-O arquivo `aiostreams-config-exemplo.json` contem uma configuracao de referencia para usuarios brasileiros com TorBox, incluindo addons BR populares, formatacao customizada com emojis, filtros de qualidade e ordenacao otimizada.
+O arquivo [`docs/aiostreams-config-exemplo.json`](docs/aiostreams-config-exemplo.json) contem uma configuracao de referencia para usuarios brasileiros com TorBox, incluindo addons BR populares, formatacao customizada com emojis, filtros de qualidade e ordenacao otimizada.
 
 ---
 
 ## Addons Externos
 
-O GuIndex agrega streams de **outros addons Stremio** que nao possuem suporte nativo a debrid. As fontes extras sao configuradas via `STREMIO_ADDON_SOURCES` em JSON. Se a variavel nao estiver definida, o addon usa o default `Mico-Leão Dublado`.
+O Brindex agrega streams de **outros addons Stremio** que nao possuem suporte nativo a debrid. As fontes extras sao configuradas via `STREMIO_ADDON_SOURCES` em JSON. Se a variavel nao estiver definida, o addon usa o default `Mico-Leão Dublado`.
 
 ```bash
 STREMIO_ADDON_SOURCES='[{"name":"Addon BR 1","url":"https://addon1.com"},{"name":"Addon BR 2","url":"https://addon2.com"}]'
@@ -481,15 +499,16 @@ Magnets de qualquer addon passam pelo seu debrid automaticamente.
 
 ## Stack Tecnica
 
-| Tecnologia | Uso |
-|-----------|-----|
-| **TypeScript** | Linguagem principal |
-| **Fastify** | Servidor HTTP |
-| **Node.js 18+** | Runtime |
-| **Undici** | Cliente HTTP para APIs debrid |
-| **Pino** | Logger estruturado |
-| **Zod** | Validacao de schemas |
-| **Docker** | Containerizacao |
+| Tecnologia                        | Uso                                                                                       |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| **Vite+ (`vp`)**                  | Toolchain unificada (`vp pack` / tsdown, `vp test` / Vitest, `vp check` / Oxlint + Oxfmt) |
+| **TypeScript**                    | Linguagem principal                                                                       |
+| **Fastify**                       | Servidor HTTP                                                                             |
+| **Node.js 22.18+ / 24.11+ / 26+** | Runtime                                                                                   |
+| **Undici**                        | Cliente HTTP para APIs debrid                                                             |
+| **Pino**                          | Logger estruturado                                                                        |
+| **Zod**                           | Validacao de schemas                                                                      |
+| **Docker**                        | Containerizacao                                                                           |
 
 ### Estrutura do Projeto
 
@@ -499,20 +518,27 @@ src/
 ├── config/
 │   └── sources.ts                  # Fontes de streams (indexer + addons)
 ├── controllers/
-│   ├── config-controller.ts        # Manifest + pagina de configuracao
-│   └── stream-controller.ts        # Streams + resolucao debrid
+│   ├── config-controller.ts        # Manifest + pagina de configuracao (com escape XSS)
+│   └── stream-controller.ts        # Streams + resolucao debrid / fallback P2P
 ├── models/                         # Tipos TypeScript
 ├── routes/
 │   └── routes.ts                   # Rotas HTTP
+├── utils/
+│   └── ttl-cache.ts                # Cache em memoria com TTL e limite LRU
 └── services/
-    ├── torrent-indexer-provider.ts  # Provider principal (busca 2-fases, filtro, ranking)
-    ├── realdebrid-service.ts       # Real-Debrid API + file selection
-    ├── torbox-service.ts           # TorBox API + file selection
+    ├── torrent-indexer-provider.ts # Orquestrador de busca 2-fases, cache e fila global
+    ├── indexer/
+    │   ├── types.ts                # Tipos compartilhados do indexador
+    │   ├── text-utils.ts           # Limpeza de titulos BR, tamanhos, qualidade e bypass BLUDV
+    │   └── episode-parser.ts       # Regex PT-BR, filtro de relevancia, queries e ranking
+    ├── file-selector.ts            # Motor compartilhado de selecao de arquivos/episodios BR
+    ├── realdebrid-service.ts       # Real-Debrid API
+    ├── torbox-service.ts           # TorBox API
     ├── torbox-client.ts            # Cliente TorBox
-    ├── stremio-addon-provider.ts   # Provider para addons externos
-    ├── stream-service.ts           # Processamento de streams
+    ├── stremio-addon-provider.ts   # Provider para addons externos (com timeout configuravel)
+    ├── stream-service.ts           # Processamento de streams e idiomas
     ├── source-service.ts           # Orquestrador de fontes
-    ├── config-service.ts           # Config
+    ├── config-service.ts           # Configuracao de ambiente
     └── base-source-provider.ts     # Interface base
 ```
 
@@ -520,13 +546,13 @@ src/
 
 ## Contribuindo
 
-Contribuicoes sao muito bem-vindas!
+Contribuicoes sao muito bem-vindas! Consulte o guia completo em [`CONTRIBUTING.md`](CONTRIBUTING.md) e a documentacao de arquitetura em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-1. Fork o repositorio
-2. Crie uma branch: `git checkout -b minha-melhoria`
-3. Commit: `git commit -m 'Melhoria X'`
-4. Push: `git push origin minha-melhoria`
-5. Abra um Pull Request
+Resumo rapido:
+
+1. Fork o repositorio e crie uma branch: `git checkout -b feat/minha-melhoria`
+2. Instale dependencias e valide localmente: `npm install && npm run check && npm test && npm run build`
+3. Abra um Pull Request descrevendo o objetivo e os testes realizados
 
 ### Ideias
 
@@ -546,7 +572,7 @@ Contribuicoes sao muito bem-vindas!
 - **Compartilhar** com outros usuarios brasileiros do Stremio
 
 <p align="center">
-  <a href="https://github.com/GuickerZ/guindex/stargazers"><img src="https://img.shields.io/github/stars/GuickerZ/guindex?style=for-the-badge&color=10b981&labelColor=111118&label=GuIndex" alt="Star GuIndex"></a>
+  <a href="https://github.com/GuickerZ/guindex/stargazers"><img src="https://img.shields.io/github/stars/GuickerZ/guindex?style=for-the-badge&color=10b981&labelColor=111118&label=Brindex" alt="Star Brindex"></a>
   <a href="https://github.com/felipemarinho97/torrent-indexer/stargazers"><img src="https://img.shields.io/github/stars/felipemarinho97/torrent-indexer?style=for-the-badge&color=f59e0b&labelColor=111118&label=torrent-indexer" alt="Star torrent-indexer"></a>
 </p>
 

@@ -14,24 +14,28 @@ import { TorboxService } from '../services/torbox-service.js';
 export class StreamController {
   private config = ConfigService.loadConfig();
   private readonly resolveBaseUrl = this.config.baseUrl;
-  private readonly torboxStreamLimit = this.config.torboxStreamLimit ?? 12;
+  private readonly torboxStreamLimit = this.config.torboxStreamLimit ?? 15;
 
   async handleStreamRequest(args: StreamRequest): Promise<StreamResponse> {
     const { type, id, extra } = args;
 
     try {
-      console.info(`[GuIndex] 📥 Processando requisição de stream: ${type}/${id}`);
-      
+      console.info(`[Brindex] 📥 Processando requisição de stream: ${type}/${id}`);
+
+      const isP2PMode = extra?.p2pMode === true;
+
       // Fetch streams from all configured sources
-      const debridSelection = StreamService.resolveDebridSelection({
-        query: {},
-        headers: {},
-        extra,
-        env: {
-          realdebridToken: process.env.REALDEBRID_TOKEN,
-          torboxToken: process.env.TORBOX_TOKEN
-        }
-      });
+      const debridSelection = isP2PMode
+        ? { provider: undefined, token: undefined }
+        : StreamService.resolveDebridSelection({
+            query: {},
+            headers: {},
+            extra,
+            env: {
+              realdebridToken: process.env.REALDEBRID_TOKEN,
+              torboxToken: process.env.TORBOX_TOKEN,
+            },
+          });
       const selectedProvider = debridSelection.provider;
       const selectedToken = debridSelection.token;
       const forceFresh = extra?.forceFresh === true;
@@ -40,33 +44,40 @@ export class StreamController {
             debridProvider: selectedProvider,
             realdebridToken: selectedProvider === 'realdebrid' ? selectedToken : undefined,
             torboxToken: selectedProvider === 'torbox' ? selectedToken : undefined,
-            forceFresh
+            forceFresh,
           }
         : forceFresh
           ? { forceFresh }
           : undefined;
       const sourceStreams = await SourceService.fetchStreamsFromAllSources(type, id, fetchOptions);
-      
+
       // Split streams by transport type
-      const processableStreams = sourceStreams.filter((stream) =>
-        stream.magnet ||
-        stream.infoHash ||
-        (stream.url && (stream.url.startsWith('magnet:') || stream.url.startsWith('https://')))
+      const processableStreams = sourceStreams.filter(
+        (stream) =>
+          stream.magnet ||
+          stream.infoHash ||
+          (stream.url && (stream.url.startsWith('magnet:') || stream.url.startsWith('https://'))),
       );
 
       if (processableStreams.length === 0) {
-        console.info(`[GuIndex] ⚠️ Nenhum stream processável/magnet encontrado para ${type}/${id}`);
+        console.info(`[Brindex] ⚠️ Nenhum stream processável/magnet encontrado para ${type}/${id}`);
         return { streams: [] };
       }
 
-      console.info(`[GuIndex] 🔄 Preparando ${processableStreams.length} streams brutos para verificação Debrid`);
+      console.info(
+        `[Brindex] 🔄 Preparando ${processableStreams.length} streams brutos para verificação Debrid`,
+      );
 
       const availabilityStart = Date.now();
       await this.ensureDebridAvailability(processableStreams, selectedProvider, selectedToken);
-      console.info(`[GuIndex] ⏱️ Verificação de cache no Debrid levou ${Date.now() - availabilityStart}ms`);
+      console.info(
+        `[Brindex] ⏱️ Verificação de cache no Debrid levou ${Date.now() - availabilityStart}ms`,
+      );
 
       if (!selectedToken) {
-        console.info(`[GuIndex] ⚠️ Sem token Debrid. Retornando em modo fallback (Magnets diretos)`);
+        console.info(
+          `[Brindex] ⚠️ Sem token Debrid. Retornando em modo fallback (Magnets diretos)`,
+        );
       }
 
       let streamMetadata: StremioStream[] = processableStreams
@@ -77,21 +88,26 @@ export class StreamController {
 
           const commonOptions = {
             fallbackMagnet: magnet,
-            forceNotWebReady:
-              selectedProvider === 'torbox' ? false : !isCached || !selectedToken,
+            forceNotWebReady: selectedProvider === 'torbox' ? false : !isCached || !selectedToken,
             realDebridReady: selectedProvider === 'realdebrid' ? isCached : undefined,
             torboxReady: selectedProvider === 'torbox' ? isCached : undefined,
-            debridProvider: selectedProvider ?? 'realdebrid'
+            debridProvider: selectedProvider ?? 'realdebrid',
           };
 
           if (!selectedToken) {
             const url = magnet ?? stream.url;
             if (!url) return undefined;
-            return StreamService.createStreamMetadata(stream, url, commonOptions);
+            return StreamService.createStreamMetadata(stream, url, {
+              fallbackMagnet: magnet,
+              forceNotWebReady: !isHttpStream,
+              isDirectP2P: !isHttpStream,
+            });
           }
 
           if (selectedProvider !== 'torbox' && !magnet) {
-            console.debug(`[GuIndex] ⏭️ Ignorando stream incompatível sem magnet: ${stream.name ?? stream.title}`);
+            console.debug(
+              `[Brindex] ⏭️ Ignorando stream incompatível sem magnet: ${stream.name ?? stream.title}`,
+            );
             return undefined;
           }
 
@@ -101,7 +117,7 @@ export class StreamController {
             provider: selectedProvider,
             context: stream.context,
             linkType: isHttpStream ? 'webdl' : 'torrent',
-            originalUrl: isHttpStream ? stream.url : undefined
+            originalUrl: isHttpStream ? stream.url : undefined,
           });
 
           const meta = StreamService.createStreamMetadata(stream, resolveUrl, commonOptions);
@@ -109,31 +125,34 @@ export class StreamController {
         })
         .filter((stream): stream is StremioStream => Boolean(stream));
 
-      // Sort and limit for TorBox to keep JSON lean
+      // Sort and limit for TorBox to keep JSON lean; otherwise sort by cached readiness
       if (selectedProvider === 'torbox') {
         streamMetadata = streamMetadata
           .sort((a, b) => {
             const aReady = a.behaviorHints?.torboxReady ? 1 : 0;
             const bReady = b.behaviorHints?.torboxReady ? 1 : 0;
             if (aReady !== bReady) return bReady - aReady;
-            const aSize = (a.behaviorHints as any)?.videoSize ?? 0;
-            const bSize = (b.behaviorHints as any)?.videoSize ?? 0;
+            const aSize = a.behaviorHints?.videoSize ?? 0;
+            const bSize = b.behaviorHints?.videoSize ?? 0;
             return bSize - aSize;
           })
           .slice(0, this.torboxStreamLimit);
+      } else {
+        streamMetadata.sort((a, b) => {
+          const aReady = a.behaviorHints?.realDebridReady ? 1 : 0;
+          const bReady = b.behaviorHints?.realDebridReady ? 1 : 0;
+          return bReady - aReady;
+        });
       }
 
-      streamMetadata.sort((a, b) => {
-        const aReady = a.behaviorHints?.realDebridReady || a.behaviorHints?.torboxReady ? 1 : 0;
-        const bReady = b.behaviorHints?.realDebridReady || b.behaviorHints?.torboxReady ? 1 : 0;
-        return bReady - aReady;
-      });
-
-      console.info(`[GuIndex] 📤 Entrega final: ${streamMetadata.length} streams formatados enviados ao Stremio`);
+      console.info(
+        `[Brindex] 📤 Entrega final: ${streamMetadata.length} streams formatados enviados ao Stremio`,
+      );
       return { streams: streamMetadata };
-      
     } catch (error) {
-      console.error(`Stream processing error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `Stream processing error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       return { streams: [] };
     }
   }
@@ -172,10 +191,15 @@ export class StreamController {
       if (!magnet) {
         throw new Error('Magnet is required for Real-Debrid playback');
       }
-      const directUrl = await new RealDebridService(token).processMagnetToDirectUrl(magnet, context);
+      const directUrl = await new RealDebridService(token).processMagnetToDirectUrl(
+        magnet,
+        context,
+      );
       return directUrl;
     } catch (error) {
-      console.error(`Failed to process link for playback: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(
+        `Failed to process link for playback: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -217,7 +241,7 @@ export class StreamController {
   private async ensureDebridAvailability(
     streams: SourceStream[],
     provider?: DebridProvider,
-    token?: string
+    token?: string,
   ): Promise<void> {
     const pendingHashes = new Map<string, SourceStream[]>();
 
@@ -245,7 +269,10 @@ export class StreamController {
     if (provider === 'torbox') {
       cachedHashes = await TorboxService.fetchCachedInfoHashes([...pendingHashes.keys()], token);
     } else {
-      cachedHashes = await RealDebridService.fetchCachedInfoHashes([...pendingHashes.keys()], token);
+      cachedHashes = await RealDebridService.fetchCachedInfoHashes(
+        [...pendingHashes.keys()],
+        token,
+      );
     }
 
     for (const [hash, relatedStreams] of pendingHashes.entries()) {
@@ -268,10 +295,10 @@ export class StreamController {
     const base = this.resolveBaseUrl.endsWith('/')
       ? this.resolveBaseUrl
       : `${this.resolveBaseUrl}/`;
-    
+
     // Novo formato: /provider/token/resolve?magnet=...
     const url = new URL(`${provider}/${token}/resolve`, base);
-    
+
     if (magnet) url.searchParams.set('magnet', magnet);
     if (originalUrl) url.searchParams.set('url', originalUrl);
     if (linkType) url.searchParams.set('linkType', linkType);

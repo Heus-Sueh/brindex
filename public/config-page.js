@@ -5,6 +5,7 @@
       provEl: document.getElementById('provider'),
       rdGroup: document.getElementById('rdGroup'),
       tbGroup: document.getElementById('tbGroup'),
+      p2pGroup: document.getElementById('p2pGroup'),
       rdToken: document.getElementById('rdToken'),
       tbToken: document.getElementById('tbToken'),
       installBtn: document.getElementById('installBtn'),
@@ -47,6 +48,10 @@
 
     var baseUrl = getBaseUrl(els);
     var provider = els.provEl.value;
+    if (provider === 'p2p') {
+      return baseUrl + '/p2p/manifest.json';
+    }
+
     var rd = els.rdToken.value.trim();
     var tb = els.tbToken.value.trim();
     var token = provider === 'torbox' ? tb : rd;
@@ -66,7 +71,10 @@
 
     var baseUrl = getBaseUrl(els);
     var provider = els.provEl.value;
-    var tokenKey = provider === 'torbox' ? 'torboxToken' : 'realdebridToken';
+    if (provider === 'p2p') {
+      els.aioUrl.textContent = baseUrl + '/p2p/manifest.json';
+      return;
+    }
     els.aioUrl.textContent = baseUrl + '/' + provider + '/TOKEN/manifest.json';
   }
 
@@ -76,9 +84,12 @@
       return;
     }
 
-    var isTorBox = els.provEl.value === 'torbox';
-    els.rdGroup.style.display = isTorBox ? 'none' : 'block';
-    els.tbGroup.style.display = isTorBox ? 'block' : 'none';
+    var provider = els.provEl.value;
+    els.rdGroup.style.display = provider === 'realdebrid' ? 'block' : 'none';
+    els.tbGroup.style.display = provider === 'torbox' ? 'block' : 'none';
+    if (els.p2pGroup) {
+      els.p2pGroup.style.display = provider === 'p2p' ? 'block' : 'none';
+    }
     updateAioUrl();
     updateStatusChips();
   }
@@ -100,6 +111,13 @@
     }
 
     var provider = els.provEl.value;
+    if (provider === 'p2p') {
+      els.providerChip.innerHTML = '<strong>MODO</strong>P2P Direto';
+      els.tokenChip.innerHTML = '<strong>TOKEN</strong>Nao necessario';
+      els.tokenChip.classList.add('ok');
+      return;
+    }
+
     var isTorBox = provider === 'torbox';
     var providerLabel = isTorBox ? 'TorBox' : 'Real-Debrid';
     var tokenValue = isTorBox ? els.tbToken.value.trim() : els.rdToken.value.trim();

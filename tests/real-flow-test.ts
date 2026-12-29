@@ -1,24 +1,24 @@
 /**
  * Real Stremio Flow Simulation Test
- * 
+ *
  * Este script simula EXATAMENTE o que o Stremio faz:
  * 1. Recebe um imdbId (ex: tt13159924)
  * 2. Busca metadata no Cinemeta (titulo em ingles)
  * 3. Busca titulo em PT-BR no TMDB
  * 4. Pesquisa no torrent-indexer com as queries geradas
  * 5. Filtra e retorna os streams relevantes
- * 
+ *
  * Uso: npx tsx tests/real-flow-test.ts
  */
 
-const TORRENT_INDEXER_URL = process.env.TORRENT_INDEXER_URL || 'http://guindex.duckdns.org:8090';
-const TMDB_API_KEY = process.env.TMDB_API_KEY || '36630395ce8061b8a063643f3ddeabab';
-const TMDB_READ_TOKEN = process.env.TMDB_API_READ_ACCESS_TOKEN || 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIzNjYzMDM5NWNlODA2MWI4YTA2MzY0M2YzZGRlYWJhYiIsIm5iZiI6MTYzNTkwNTAzMS45NzksInN1YiI6IjYxODFlZTA3ZmIzZjYxMDA2NWFhZDk5ZCIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.JBIB9Drq78FOfjfeeZeNICFM3ZYGsDdKBulzQDJNedY';
+const TORRENT_INDEXER_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
+const TMDB_API_KEY = process.env.TMDB_API_KEY || '';
+const TMDB_READ_TOKEN = process.env.TMDB_API_READ_ACCESS_TOKEN || '';
 
 interface TestCase {
   name: string;
   type: 'movie' | 'series';
-  id: string;       // stremio format: tt1234567 or tt1234567:1:5
+  id: string; // stremio format: tt1234567 or tt1234567:1:5
   description: string;
 }
 
@@ -28,35 +28,35 @@ const TEST_CASES: TestCase[] = [
     name: 'Ainda Estou Aqui (2024)',
     type: 'movie',
     id: 'tt14816952',
-    description: 'Filme brasileiro - titulo em PT-BR no Cinemeta pode ser "I Am Still Here"'
+    description: 'Filme brasileiro - titulo em PT-BR no Cinemeta pode ser "I Am Still Here"',
   },
   // Filme americano popular com torrents BR
   {
     name: 'Oppenheimer (2023)',
     type: 'movie',
     id: 'tt15398776',
-    description: 'Filme americano popular - deve ter torrents dublados'
+    description: 'Filme americano popular - deve ter torrents dublados',
   },
   // Serie popular - episodio especifico
   {
     name: 'Gen V S02E05',
     type: 'series',
     id: 'tt13159924:2:5',
-    description: 'Serie - busca por episodio especifico'
+    description: 'Serie - busca por episodio especifico',
   },
   // Serie brasileira
   {
     name: 'Sintonia S01E01',
     type: 'series',
     id: 'tt9362930:1:1',
-    description: 'Serie brasileira Netflix'
+    description: 'Serie brasileira Netflix',
   },
   // Filme popular recente
   {
     name: 'Dune Part Two (2024)',
     type: 'movie',
     id: 'tt15239678',
-    description: 'Filme com titulo diferente em PT-BR (Duna: Parte Dois)'
+    description: 'Filme com titulo diferente em PT-BR (Duna: Parte Dois)',
   },
 ];
 
@@ -70,7 +70,7 @@ async function fetchCinemeta(type: string, imdbId: string) {
       console.log(`  [Cinemeta] ❌ HTTP ${res.status}`);
       return null;
     }
-    const json = await res.json() as any;
+    const json = (await res.json()) as any;
     return json.meta || null;
   } catch (e: any) {
     console.log(`  [Cinemeta] ❌ Error: ${e.message}`);
@@ -88,7 +88,7 @@ async function fetchTMDB(imdbId: string) {
       console.log(`  [TMDB] ❌ HTTP ${res.status}`);
       return [];
     }
-    const json = await res.json() as any;
+    const json = (await res.json()) as any;
     const entries = [...(json.movie_results || []), ...(json.tv_results || [])];
     const titles: string[] = [];
     for (const entry of entries) {
@@ -115,7 +115,7 @@ async function searchIndexer(query: string) {
       console.log(`  [Indexer] ❌ HTTP ${res.status}`);
       return [];
     }
-    const json = await res.json() as any;
+    const json = (await res.json()) as any;
     const results = json.results || json || [];
     console.log(`  [Indexer] ✅ ${results.length} resultados para "${query}"`);
     return results;
@@ -140,10 +140,12 @@ function buildQueries(
   parsed: { imdbId: string; season?: number; episode?: number },
   cinemetaTitle: string | undefined,
   tmdbTitles: string[],
-  year?: number
+  year?: number,
 ): string[] {
   const queries: string[] = [];
-  const add = (q: string) => { if (q && !queries.includes(q)) queries.push(q); };
+  const add = (q: string) => {
+    if (q && !queries.includes(q)) queries.push(q);
+  };
 
   // 1. IMDB query (funciona nos indexers que suportam)
   add(parsed.imdbId);
@@ -154,8 +156,8 @@ function buildQueries(
   for (const title of uniqueTitles) {
     if (type === 'series' && parsed.season !== undefined) {
       const sPad = String(parsed.season).padStart(2, '0');
-      const eCode = parsed.episode !== undefined
-        ? `E${String(parsed.episode).padStart(2, '0')}` : '';
+      const eCode =
+        parsed.episode !== undefined ? `E${String(parsed.episode).padStart(2, '0')}` : '';
       add(`${title} S${sPad}${eCode}`);
       add(`${title} temporada ${parsed.season}`);
       if (parsed.episode !== undefined) {
@@ -175,7 +177,7 @@ function buildQueries(
 function analyzeResults(
   allResults: any[],
   parsed: { imdbId: string; season?: number; episode?: number },
-  type: string
+  type: string,
 ) {
   const analysis = {
     total: allResults.length,
@@ -275,7 +277,13 @@ async function runTest(testCase: TestCase) {
 
   // Step 3: Build queries (simulating the addon code)
   console.log('\n🔍 STEP 3: Queries que o addon geraria');
-  const queries = buildQueries(testCase.type, parsed, cinemetaTitle, tmdbTitles, year ? parseInt(year) : undefined);
+  const queries = buildQueries(
+    testCase.type,
+    parsed,
+    cinemetaTitle,
+    tmdbTitles,
+    year ? parseInt(year) : undefined,
+  );
   for (let i = 0; i < queries.length; i++) {
     console.log(`  Query ${i + 1}: "${queries[i]}"`);
   }
@@ -340,22 +348,28 @@ async function runTest(testCase: TestCase) {
   if (analysis.withDualAudio === 0 && analysis.withPtBrOnly === 0) {
     problems.push('⚠️ Nenhum resultado com audio em Portugues');
     if (tmdbTitles.length === 0) {
-      suggestions.push('💡 TMDB nao retornou titulo PT-BR - verificar chave API ou se filme tem traducao');
+      suggestions.push(
+        '💡 TMDB nao retornou titulo PT-BR - verificar chave API ou se filme tem traducao',
+      );
     }
   }
 
   if (testCase.type === 'series' && analysis.matchingEpisode === 0 && allResults.length > 0) {
     problems.push('⚠️ Resultados encontrados mas nenhum bate com o episodio especifico');
-    suggestions.push('💡 Verificar se os torrents sao packs de temporada completa sem SxxEyy no titulo');
+    suggestions.push(
+      '💡 Verificar se os torrents sao packs de temporada completa sem SxxEyy no titulo',
+    );
   }
 
   if (tmdbTitles.length === 0) {
     problems.push('⚠️ TMDB nao retornou titulos em PT-BR');
-    suggestions.push('💡 Configurar TMDB_API_KEY no Vercel para ativar busca por titulo brasileiro');
+    suggestions.push(
+      '💡 Configurar TMDB_API_KEY no Vercel para ativar busca por titulo brasileiro',
+    );
   }
 
   if (cinemetaTitle && tmdbTitles.length > 0) {
-    const ptTitle = tmdbTitles.find(t => t !== cinemetaTitle);
+    const ptTitle = tmdbTitles.find((t) => t !== cinemetaTitle);
     if (ptTitle) {
       console.log(`  ✅ Titulo PT-BR diferente do EN: "${ptTitle}" vs "${cinemetaTitle}"`);
       console.log(`     -> Pesquisa com titulo PT-BR AMPLIA resultados`);
@@ -377,7 +391,9 @@ async function runTest(testCase: TestCase) {
     for (const r of allResults.slice(0, 5)) {
       const audio = (r.audio || []).join(', ');
       console.log(`    [${r.seed_count || 0}S/${r.leech_count || 0}L] ${r.title}`);
-      console.log(`      Audio: ${audio || 'N/A'} | Hash: ${(r.info_hash || 'N/A').substring(0, 12)}...`);
+      console.log(
+        `      Audio: ${audio || 'N/A'} | Hash: ${(r.info_hash || 'N/A').substring(0, 12)}...`,
+      );
     }
   }
 
@@ -386,7 +402,7 @@ async function runTest(testCase: TestCase) {
 
 async function main() {
   console.log('╔══════════════════════════════════════════════════════════════════╗');
-  console.log('║  GuIndex - Real Stremio Flow Simulation Test                    ║');
+  console.log('║  Brindex - Real Stremio Flow Simulation Test                    ║');
   console.log('║  Simula exatamente o fluxo: Stremio → Cinemeta → TMDB →        ║');
   console.log('║  torrent-indexer → streams                                      ║');
   console.log('╚══════════════════════════════════════════════════════════════════╝');
@@ -405,13 +421,15 @@ async function main() {
   console.log('═'.repeat(80));
 
   for (const r of results) {
-    const emoji = r.problems.length === 0 ? '✅' : (r.allResults.length > 0 ? '⚠️' : '❌');
+    const emoji = r.problems.length === 0 ? '✅' : r.allResults.length > 0 ? '⚠️' : '❌';
     const ptBr = r.analysis.withDualAudio + r.analysis.withPtBrOnly;
-    console.log(`  ${emoji} ${r.testCase.name}: ${r.allResults.length} results (${ptBr} PT-BR, ${r.analysis.withEngOnly} EN) ${r.problems.length > 0 ? `[${r.problems.length} problemas]` : ''}`);
+    console.log(
+      `  ${emoji} ${r.testCase.name}: ${r.allResults.length} results (${ptBr} PT-BR, ${r.analysis.withEngOnly} EN) ${r.problems.length > 0 ? `[${r.problems.length} problemas]` : ''}`,
+    );
   }
 
   const totalProblems = results.reduce((sum, r) => sum + r.problems.length, 0);
-  const allSuggestions = new Set(results.flatMap(r => r.suggestions));
+  const allSuggestions = new Set(results.flatMap((r) => r.suggestions));
 
   if (totalProblems > 0) {
     console.log(`\n🔧 RECOMENDACOES GLOBAIS:`);

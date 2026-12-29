@@ -14,7 +14,7 @@ const DEFAULT_IDS = [
   'tt0816692:movie', // Interstellar
   'tt0944947:series', // Game of Thrones
   'tt0903747:series', // Breaking Bad
-  'tt1475582:series'  // True Detective
+  'tt1475582:series', // True Detective
 ];
 
 function sleep(ms) {
@@ -39,7 +39,7 @@ async function ensureServerRunning() {
   console.log('[midpatch] Servidor nao detectado — iniciando dist/server.js em background...');
   const child = child_process.spawn(process.execPath, ['dist/server.js'], {
     detached: true,
-    stdio: 'ignore'
+    stdio: 'ignore',
   });
   child.unref();
 
@@ -68,7 +68,10 @@ async function runTestForId(idWithType) {
   const start = Date.now();
   let res;
   try {
-    res = await request(url, { signal: AbortSignal.timeout(60_000), headers: { Accept: 'application/json' } });
+    res = await request(url, {
+      signal: AbortSignal.timeout(60_000),
+      headers: { Accept: 'application/json' },
+    });
   } catch (err) {
     return { id: idWithType, ok: false, error: String(err), durationMs: Date.now() - start };
   }
@@ -77,7 +80,13 @@ async function runTestForId(idWithType) {
   try {
     payload = await res.body.text();
   } catch (err) {
-    return { id: idWithType, ok: false, error: 'Failed to read body: ' + String(err), durationMs: Date.now() - start, headersMs: headersReceivedAt - start };
+    return {
+      id: idWithType,
+      ok: false,
+      error: 'Failed to read body: ' + String(err),
+      durationMs: Date.now() - start,
+      headersMs: headersReceivedAt - start,
+    };
   }
 
   let parsed;
@@ -90,7 +99,9 @@ async function runTestForId(idWithType) {
   const duration = Date.now() - start;
   const size = Buffer.byteLength(payload, 'utf8');
   const streamsCount = Array.isArray(parsed?.streams) ? parsed.streams.length : 0;
-  const firstStreams = Array.isArray(parsed?.streams) ? parsed.streams.slice(0, 4).map(s => s.name || s.title || s.url) : [];
+  const firstStreams = Array.isArray(parsed?.streams)
+    ? parsed.streams.slice(0, 4).map((s) => s.name || s.title || s.url)
+    : [];
   const withinBudget = duration <= MIDPATCH_MAX_MS;
 
   return {
@@ -103,7 +114,7 @@ async function runTestForId(idWithType) {
     streamsCount,
     firstStreams,
     withinBudget,
-    budgetMs: MIDPATCH_MAX_MS
+    budgetMs: MIDPATCH_MAX_MS,
   };
 }
 
@@ -118,25 +129,39 @@ async function main() {
       console.log('[midpatch] Servidor ja estava ativo.');
     }
 
-    const rawList = MIDPATCH_IDS ? MIDPATCH_IDS.split(',').map(s => s.trim()).filter(Boolean) : DEFAULT_IDS;
+    const rawList = MIDPATCH_IDS
+      ? MIDPATCH_IDS.split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : DEFAULT_IDS;
     const results = [];
 
     for (const id of rawList) {
       console.log(`[midpatch] Testando ${id} ...`);
       const r = await runTestForId(id);
-      console.log(`[midpatch] Resultado: ${r.ok ? 'OK' : 'FAIL'}; ${r.durationMs}ms; streams=${r.streamsCount || 0}; budget=${MIDPATCH_MAX_MS}ms; dentro=${r.withinBudget !== false}`);
+      console.log(
+        `[midpatch] Resultado: ${r.ok ? 'OK' : 'FAIL'}; ${r.durationMs}ms; streams=${r.streamsCount || 0}; budget=${MIDPATCH_MAX_MS}ms; dentro=${r.withinBudget !== false}`,
+      );
       results.push(r);
       // pequeno delay entre requisições para nao sobrecarregar indexers
       await sleep(600);
     }
 
     const outPath = path.join(ARTIFACT_DIR, `midpatch-timings-${Date.now()}.json`);
-    fs.writeFileSync(outPath, JSON.stringify({ baseUrl: BASE_URL, startedAt: new Date().toISOString(), results }, null, 2), 'utf8');
+    fs.writeFileSync(
+      outPath,
+      JSON.stringify({ baseUrl: BASE_URL, startedAt: new Date().toISOString(), results }, null, 2),
+      'utf8',
+    );
     console.log(`[midpatch] Resultados salvos em: ${outPath}`);
 
-    const failures = results.filter((result) => !result.ok || result.withinBudget === false || result.streamsCount === 0);
+    const failures = results.filter(
+      (result) => !result.ok || result.withinBudget === false || result.streamsCount === 0,
+    );
     if (failures.length > 0) {
-      console.error(`[midpatch] Falha de SLA em ${failures.length} item(ns). Ajuste o budget ou otimize o cold path.`);
+      console.error(
+        `[midpatch] Falha de SLA em ${failures.length} item(ns). Ajuste o budget ou otimize o cold path.`,
+      );
       process.exit(1);
     }
 

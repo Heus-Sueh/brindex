@@ -2,10 +2,10 @@ import 'dotenv/config';
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY;
 const INDEXER_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
-const PAGES_TO_FETCH = process.argv.includes('--all') ? 500 : (Number(process.env.TMDB_PAGES) || 5); // TMDB limita a max 500 páginas
+const PAGES_TO_FETCH = process.argv.includes('--all') ? 500 : Number(process.env.TMDB_PAGES) || 5; // TMDB limita a max 500 páginas
 
 async function delay(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function fetchTmdbPopular(type: 'movie' | 'tv', page: number) {
@@ -32,14 +32,30 @@ async function populateIndex() {
   let totalQueries = 0;
   let successQueries = 0;
 
+  // Descobre indexadores ativos em GET / (contrato oficial do torrent-indexer)
+  let activeIndexers: string[] = [];
+  try {
+    const rootRes = await fetch(`${INDEXER_URL}/`, { headers: { Accept: 'application/json' } });
+    if (rootRes.ok) {
+      const rootData = (await rootRes.json()) as { indexer_names?: string[] };
+      activeIndexers = Array.isArray(rootData.indexer_names) ? rootData.indexer_names : [];
+    }
+  } catch {
+    // fallback abaixo
+  }
+  if (activeIndexers.length === 0) {
+    activeIndexers = ['torrent-dos-filmes', 'starck-filmes', 'vaca_torrent', 'rede_torrent'];
+  }
+  console.log(`[Populate] 📋 Indexadores alvo: ${activeIndexers.join(', ')}`);
+
   for (const type of ['movie', 'tv'] as const) {
     console.log(`\n[Populate] 🎬 Buscando tendências de ${type.toUpperCase()}...`);
-    
+
     for (let page = 1; page <= PAGES_TO_FETCH; page++) {
       try {
         const data = await fetchTmdbPopular(type, page);
         const results = data.results || [];
-        
+
         for (const item of results) {
           const titlePTBR = item.title || item.name || '';
           const originalTitle = item.original_title || item.original_name || '';
@@ -57,13 +73,13 @@ async function populateIndex() {
               imdbId = extData?.external_ids?.imdb_id || extData?.imdb_id || '';
               titleEN = extData?.title || extData?.name || '';
             }
-          } catch (e) {
+          } catch {
             // Ignora erros ao tentar buscar detalhes
           }
 
           // Monta queries baseadas nos três títulos (PT-BR, EN, Original) e ano
           const queriesList: string[] = [];
-          
+
           if (imdbId) queriesList.push(imdbId);
 
           const safeAddQuery = (t: string) => {
@@ -81,34 +97,48 @@ async function populateIndex() {
             safeAddQuery(originalTitle);
           }
 
-          const queries = Array.from(new Set<string>(queriesList)).filter(q => q && q.length > 0);
+          const queries = Array.from(new Set<string>(queriesList)).filter((q) => q && q.length > 0);
 
           if (queries.length === 0) continue;
 
+          const primaryQuery = titlePTBR || titleEN || imdbId;
           totalQueries++;
-          console.log(`[Populate] 📡 Disparando busca para '${titlePTBR}'${imdbId ? ` (${imdbId})` : ''}: [${queries.join(', ')}]`);
-          
-          try {
-            const searchUrl = new URL(`${INDEXER_URL}/indexers/all`);
-            for (const q of queries) {
-              searchUrl.searchParams.append('q', q);
-            }
+          console.log(
+            `[Populate] 📡 Disparando busca para '${titlePTBR}'${imdbId ? ` (${imdbId})` : ''}: [${queries.join(', ')}]`,
+          );
 
-            const searchRes = await fetch(searchUrl.toString(), {
+          try {
+            let totalFound = 0;
+            for (const indexer of activeIndexers) {
+              const q = indexer === 'torrent-dos-filmes' && imdbId ? imdbId : primaryQuery;
+              const searchUrl = new URL(`${INDEXER_URL}/indexers/${encodeURIComponent(indexer)}`);
+              searchUrl.searchParams.set('q', q);
+              if (!/^tt\d+$/i.test(q)) {
+                searchUrl.searchParams.set('filter_results', 'true');
+              }
+
+              const searchRes = await fetch(searchUrl.toString(), {
                 method: 'GET',
-                headers: { 'Accept': 'application/json' },
+                headers: { Accept: 'application/json' },
               });
 
               if (searchRes.ok) {
-                const data = await searchRes.json();
-                const count = data.count !== undefined ? data.count : (Array.isArray(data) ? data.length : 0);
-                console.log(`  └─ ✅ Sucesso! Encontrados e cacheados: ${count}`);
-                successQueries++;
-              } else {
-                console.log(`  └─ ⚠️ Falha na busca (HTTP ${searchRes.status})`);
+                const payload = (await searchRes.json()) as { count?: number; results?: unknown[] };
+                const count =
+                  payload.count !== undefined
+                    ? payload.count
+                    : Array.isArray(payload.results)
+                      ? payload.results.length
+                      : 0;
+                totalFound += count;
               }
+            }
+            console.log(`  └─ ✅ Sucesso! Encontrados e cacheados: ${totalFound}`);
+            successQueries++;
           } catch (err) {
-            console.log(`  └─ ❌ Erro de requisição: ${err instanceof Error ? err.message : String(err)}`);
+            console.log(
+              `  └─ ❌ Erro de requisição: ${err instanceof Error ? err.message : String(err)}`,
+            );
           }
 
           // Pausa maior já que agrupamos as queries, para dar tempo aos indexers respirarem
@@ -120,7 +150,9 @@ async function populateIndex() {
     }
   }
 
-  console.log(`\n[Populate] 🎉 Finalizado! ${successQueries} de ${totalQueries} buscas concluídas com sucesso.`);
+  console.log(
+    `\n[Populate] 🎉 Finalizado! ${successQueries} de ${totalQueries} buscas concluídas com sucesso.`,
+  );
 }
 
-populateIndex();
+void populateIndex();

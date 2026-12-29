@@ -1,8 +1,8 @@
 services:
-  guindex:
+  brindex:
     build: .
     ports:
-      - "${PORT:-7000}:7000"
+      - '${PORT:-7000}:7000'
     env_file:
       - .env
     environment:
@@ -31,7 +31,13 @@ services:
       - ./public:/app/public:ro
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:7000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://localhost:7000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3

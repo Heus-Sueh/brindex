@@ -4,7 +4,7 @@ const INDEXER_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
 const PAGES_TO_FETCH = 5;
 
 async function delay(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function fetchLatestReleases() {
@@ -30,7 +30,7 @@ async function fetchLatestReleases() {
           const start = Date.now();
           const response = await fetch(`${INDEXER_URL}/indexers/${indexer}?page=${page}`, {
             method: 'GET',
-            headers: { 'Accept': 'application/json' },
+            headers: { Accept: 'application/json' },
           });
 
           if (!response.ok) {
@@ -46,8 +46,10 @@ async function fetchLatestReleases() {
             break;
           }
 
-          const count = Array.isArray(data) ? data.length : (data.results?.length || 0);
-          console.log(`  └─ ✅ Página ${page}: ${count} resultados cacheados (${Date.now() - start}ms)`);
+          const count = Array.isArray(data) ? data.length : data.results?.length || 0;
+          console.log(
+            `  └─ ✅ Página ${page}: ${count} resultados cacheados (${Date.now() - start}ms)`,
+          );
 
           if (count === 0) {
             // No more results for this indexer
@@ -57,15 +59,21 @@ async function fetchLatestReleases() {
           // Delay to prevent rate limiting
           await delay(2000);
         } catch (err) {
-          console.error(`  └─ ❌ Erro ao buscar página ${page}:`, err instanceof Error ? err.message : String(err));
+          console.error(
+            `  └─ ❌ Erro ao buscar página ${page}:`,
+            err instanceof Error ? err.message : String(err),
+          );
         }
       }
     }
 
     console.log(`\n[FetchLatest] 🎉 Indexação de lançamentos finalizada com sucesso!`);
   } catch (error) {
-    console.error(`[FetchLatest] ❌ Falha geral:`, error instanceof Error ? error.message : String(error));
+    console.error(
+      `[FetchLatest] ❌ Falha geral:`,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 
-fetchLatestReleases();
+void fetchLatestReleases();

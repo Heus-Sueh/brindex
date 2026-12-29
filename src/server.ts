@@ -1,5 +1,5 @@
 /**
- * GuIndex - Servidor Principal
+ * Brindex - Servidor Principal
  */
 
 import 'dotenv/config';
@@ -12,13 +12,13 @@ async function startServer() {
 
   try {
     await fastify.listen({ port: config.port, host: '0.0.0.0' });
-    console.info(`[GuIndex] 🟢 Servidor principal iniciado!`);
-    console.info(`[GuIndex] 🔌 Rodando na porta: ${config.port}`);
-    console.info(`[GuIndex] 🌐 Base URL: ${config.baseUrl}`);
+    console.info(`[Brindex] 🟢 Servidor principal iniciado!`);
+    console.info(`[Brindex] 🔌 Rodando na porta: ${config.port}`);
+    console.info(`[Brindex] 🌐 Base URL: ${config.baseUrl}`);
   } catch (error) {
-    console.error('[GuIndex] ❌ Falha ao iniciar servidor:', error);
+    console.error('[Brindex] ❌ Falha ao iniciar servidor:', error);
     process.exit(1);
   }
 }
 
-startServer();
+void startServer();

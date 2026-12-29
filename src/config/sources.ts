@@ -14,7 +14,9 @@ type AddonSourceConfig = {
 const TORRENT_INDEXER_BASE_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
 
 if (!process.env.TORRENT_INDEXER_URL) {
-  console.info('[GuIndex] 🌐 TORRENT_INDEXER_URL não definido; usando fallback local http://127.0.0.1:8090');
+  console.info(
+    '[Brindex] 🌐 TORRENT_INDEXER_URL não definido; usando fallback local http://127.0.0.1:8090',
+  );
 }
 
 const parseAddonSources = (): BaseSourceProvider[] => {
@@ -22,15 +24,25 @@ const parseAddonSources = (): BaseSourceProvider[] => {
   const defaultAddons: AddonSourceConfig[] = [
     {
       name: 'Mico-Leão Dublado',
-      url: 'https://27a5b2bfe3c0-stremio-brazilian-addon.baby-beamup.club'
-    }
+      url: 'https://27a5b2bfe3c0-stremio-brazilian-addon.baby-beamup.club',
+    },
   ];
 
   const raw = process.env.STREMIO_ADDON_SOURCES;
-  let sourceList: unknown = raw ? JSON.parse(raw) : defaultAddons;
+  let sourceList: unknown = defaultAddons;
+  if (raw) {
+    try {
+      sourceList = JSON.parse(raw);
+    } catch (error) {
+      console.warn(
+        `[Brindex] ⚠️ STREMIO_ADDON_SOURCES possui JSON inválido (${error instanceof Error ? error.message : 'erro desconhecido'}); usando defaults.`,
+      );
+      sourceList = defaultAddons;
+    }
+  }
 
   if (!Array.isArray(sourceList)) {
-    console.warn('[GuIndex] ⚠️ STREMIO_ADDON_SOURCES deve ser um array JSON; usando defaults.');
+    console.warn('[Brindex] ⚠️ STREMIO_ADDON_SOURCES deve ser um array JSON; usando defaults.');
     sourceList = defaultAddons;
   }
 
@@ -55,7 +67,7 @@ const parseAddonSources = (): BaseSourceProvider[] => {
 
 const sources: BaseSourceProvider[] = [];
 if (TORRENT_INDEXER_BASE_URL) {
-  sources.push(new TorrentIndexerProvider('GuIndex', TORRENT_INDEXER_BASE_URL));
+  sources.push(new TorrentIndexerProvider('Brindex', TORRENT_INDEXER_BASE_URL));
 }
 
 sources.push(...parseAddonSources());

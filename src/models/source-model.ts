@@ -31,7 +31,7 @@ export interface SourceStream {
   releaseGroup?: string;
   context?: StreamContext;
   similarity?: number;
-  
+
   // Extended Metadata from Torrent Indexer API
   videoQuality?: string;
   audioQuality?: string;

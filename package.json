@@ -1,65 +1,60 @@
 {
-  "name": "guindex",
+  "name": "brindex",
   "version": "2.2.0",
   "description": "Addon Stremio para conteudo brasileiro - transforma resultados do torrent-indexer em streams diretos via Real-Debrid ou TorBox.",
-  "main": "dist/server.js",
-  "scripts": {
-    "dev": "nodemon --exec \"npx ts-node --project tsconfig.dev.json --esm src/server.ts\" --watch src --ext ts,js",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
-    "lint": "eslint src --ext .ts",
-    "test:real-flow": "npm run build && node --test tests/stremio-real-flow.test.mjs",
-    "test:midpatch": "npm run build && node tests/midpatch-timings.mjs",
-    "populate:latest": "npx ts-node --esm src/scripts/fetch-latest.ts",
-    "populate:tmdb": "npx ts-node --esm src/scripts/populate-tmdb.ts",
-    "populate:tmdb:all": "npx ts-node --esm src/scripts/populate-tmdb.ts --all"
-  },
   "keywords": [
+    "addon",
+    "brasileiro",
+    "brazil",
+    "brindex",
+    "debrid",
+    "real-debrid",
+    "streaming",
     "stremio",
     "stremio-addon",
-    "addon",
-    "torrent",
-    "real-debrid",
     "torbox",
-    "debrid",
-    "guindex",
-    "brasileiro",
-    "torrent-indexer",
-    "streaming",
-    "brazil"
+    "torrent",
+    "torrent-indexer"
   ],
-  "author": "GuickerZ (https://github.com/GuickerZ)",
-  "license": "MIT",
   "homepage": "https://guindex-stremio.vercel.app",
+  "bugs": {
+    "url": "https://github.com/GuickerZ/guindex/issues"
+  },
+  "license": "MIT",
+  "author": "GuickerZ (https://github.com/GuickerZ)",
   "repository": {
     "type": "git",
     "url": "https://github.com/GuickerZ/guindex.git"
   },
-  "bugs": {
-    "url": "https://github.com/GuickerZ/guindex/issues"
-  },
   "type": "module",
-  "engines": {
-    "node": ">=18.0.0"
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "vp pack --watch --onSuccess \"node dist/server.js\"",
+    "build": "vp pack",
+    "start": "node dist/server.js",
+    "check": "vp check",
+    "lint": "vp lint",
+    "fmt": "vp fmt",
+    "test": "vp test run",
+    "test:watch": "vp test",
+    "test:midpatch": "vp pack && node tests/midpatch-timings.mjs",
+    "populate:latest": "node src/scripts/fetch-latest.ts",
+    "populate:tmdb": "node src/scripts/populate-tmdb.ts",
+    "populate:tmdb:all": "node src/scripts/populate-tmdb.ts --all"
   },
   "dependencies": {
-    "@fastify/cors": "^8.5.0",
-    "@fastify/static": "^6.12.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^11.0.0",
     "dotenv": "^17.2.2",
-    "fastify": "^4.29.1",
-    "pino": "^9.11.0",
-    "stremio-addon-sdk": "^1.6.10",
-    "undici": "^5.29.0",
-    "zod": "^4.1.11"
+    "fastify": "^5.12.10",
+    "undici": "^8.14.1"
   },
   "devDependencies": {
-    "@types/node": "^20.16.11",
-    "@typescript-eslint/eslint-plugin": "^6.21.0",
-    "@typescript-eslint/parser": "^6.21.0",
-    "eslint": "^8.57.1",
-    "fast-check": "^4.7.0",
-    "nodemon": "^3.1.10",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.9.2"
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.2",
+    "vite-plus": "^1.12.0"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   }
 }

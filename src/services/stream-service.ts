@@ -104,7 +104,7 @@ const LANGUAGE_DISPLAY_ALIASES: Record<string, string> = {
   ukrainian: 'Ukrainian',
   ucraniano: 'Ukrainian',
   ukr: 'Ukrainian',
-  uk: 'Ukrainian'
+  uk: 'Ukrainian',
 };
 
 interface StreamMetadataOptions {
@@ -113,25 +113,28 @@ interface StreamMetadataOptions {
   realDebridReady?: boolean;
   torboxReady?: boolean;
   debridProvider?: DebridProvider;
+  isDirectP2P?: boolean;
 }
 
 export class StreamService {
   static createStreamMetadata(
     sourceStream: SourceStream,
     url: string,
-    options?: StreamMetadataOptions
+    options?: StreamMetadataOptions,
   ): StremioStream {
     const displayFileName = StreamService.pickDisplayFileName(sourceStream);
     const fallbackTitle = displayFileName || sourceStream.title || 'Unknown file';
     const displayTitle = displayFileName || sourceStream.title || fallbackTitle;
     const normalizedLanguages = StreamService.detectLanguages(sourceStream);
+    const isDirectP2P = options?.isDirectP2P === true;
     const debridProvider = options?.debridProvider ?? 'realdebrid';
     const rdReady = options?.realDebridReady ?? sourceStream.cached ?? false;
     const tbReady = options?.torboxReady ?? sourceStream.cached ?? false;
     const isReady = debridProvider === 'torbox' ? tbReady : rdReady;
     const providerLabel = debridProvider === 'torbox' ? 'TB' : 'RD';
-    const readyLabel =
-      debridProvider === 'torbox'
+    const readyLabel = isDirectP2P
+      ? 'P2P'
+      : debridProvider === 'torbox'
         ? isReady
           ? `${providerLabel}+`
           : `${providerLabel}⏳`
@@ -148,11 +151,13 @@ export class StreamService {
 
     const langFlags = StreamService.buildLanguageTag(normalizedLanguages);
     const flagString = langFlags ? ` ${langFlags}` : '';
-    const baseName = sourceStream.name || `[GuIndex] ${displayTitle}`;
-    const providerName = 'GuIndex';
-    
+    const providerName = 'Brindex';
+
     let displayName = '';
-    if (debridProvider === 'torbox') {
+    if (isDirectP2P) {
+      const qualityStr = sourceStream.quality || 'Unknown';
+      displayName = `[P2P] ${providerName}${flagString}\n${qualityStr}`;
+    } else if (debridProvider === 'torbox') {
       displayName = `[${readyLabel}]${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}`;
     } else {
       const qualityStr = sourceStream.quality || 'Unknown';
@@ -168,14 +173,14 @@ export class StreamService {
     if (sourceStream.videoQuality) mediaInfo.push(`📺 Vídeo: ${sourceStream.videoQuality}`);
     if (sourceStream.audioQuality) mediaInfo.push(`🎧 Áudio: ${sourceStream.audioQuality}`);
     if (mediaInfo.length > 0) richInfo.push(mediaInfo.join(' | '));
-    
+
     if (sourceStream.genres && sourceStream.genres.length > 0) {
       richInfo.push(`🎭 ${sourceStream.genres.join(', ')}`);
     }
     if (sourceStream.subtitles && sourceStream.subtitles.length > 0) {
       richInfo.push(`🔤 Legendas: ${sourceStream.subtitles.join(', ')}`);
     }
-    
+
     const extraInfo: string[] = [];
     if (sourceStream.duration) extraInfo.push(`⏱️ ${sourceStream.duration}`);
     if (sourceStream.classification) extraInfo.push(`🔞 ${sourceStream.classification}`);
@@ -184,7 +189,7 @@ export class StreamService {
     const metadata: StremioStream = {
       name: displayName,
       title: formattedTitle,
-      url
+      url,
     };
 
     if (richInfo.length > 0) {
@@ -218,7 +223,11 @@ export class StreamService {
       behaviorHints.videoSize = sourceStream.size;
     }
 
-    if (debridProvider === 'torbox') {
+    if (isDirectP2P) {
+      if (shouldForceNotWebReady) {
+        behaviorHints.notWebReady = true;
+      }
+    } else if (debridProvider === 'torbox') {
       behaviorHints.torboxReady = isReady;
       if (!isReady) {
         behaviorHints.notWebReady = true;
@@ -248,7 +257,10 @@ export class StreamService {
 
     let decoratedFilename = hintFileName ?? undefined;
     if (decoratedFilename) {
-      decoratedFilename = StreamService.appendLanguageToFilename(decoratedFilename, normalizedLanguages);
+      decoratedFilename = StreamService.appendLanguageToFilename(
+        decoratedFilename,
+        normalizedLanguages,
+      );
       decoratedFilename = StreamService.appendMetadataToFilename(decoratedFilename, sourceStream);
       decoratedFilename = StreamService.appendGroupToFilename(decoratedFilename, sourceLabelMeta);
       behaviorHints.filename = decoratedFilename;
@@ -263,17 +275,30 @@ export class StreamService {
   }
 
   private static readonly LANGUAGE_FLAG_MAP: Record<string, string> = {
-    portugues: '🇧🇷', portuguese: '🇧🇷', 'brazilian portuguese': '🇧🇷',
-    ingles: '🇺🇸', english: '🇺🇸',
-    espanhol: '🇪🇸', spanish: '🇪🇸',
-    frances: '🇫🇷', french: '🇫🇷',
-    italiano: '🇮🇹', italian: '🇮🇹',
-    alemao: '🇩🇪', german: '🇩🇪',
-    japones: '🇯🇵', japanese: '🇯🇵',
-    coreano: '🇰🇷', korean: '🇰🇷',
-    chines: '🇨🇳', chinese: '🇨🇳', mandarim: '🇨🇳', mandarin: '🇨🇳',
-    russo: '🇷🇺', russian: '🇷🇺',
-    hindi: '🇮🇳'
+    portugues: '🇧🇷',
+    portuguese: '🇧🇷',
+    'brazilian portuguese': '🇧🇷',
+    ingles: '🇺🇸',
+    english: '🇺🇸',
+    espanhol: '🇪🇸',
+    spanish: '🇪🇸',
+    frances: '🇫🇷',
+    french: '🇫🇷',
+    italiano: '🇮🇹',
+    italian: '🇮🇹',
+    alemao: '🇩🇪',
+    german: '🇩🇪',
+    japones: '🇯🇵',
+    japanese: '🇯🇵',
+    coreano: '🇰🇷',
+    korean: '🇰🇷',
+    chines: '🇨🇳',
+    chinese: '🇨🇳',
+    mandarim: '🇨🇳',
+    mandarin: '🇨🇳',
+    russo: '🇷🇺',
+    russian: '🇷🇺',
+    hindi: '🇮🇳',
   };
 
   private static buildLanguageTag(languages?: string[]): string | undefined {
@@ -291,17 +316,6 @@ export class StreamService {
 
     const unique = Array.from(new Set(flags));
     return unique.join(' ');
-  }
-
-  private static appendLanguageTag(value: string, tag: string): string {
-    if (!value) {
-      return value;
-    }
-    const marker = `[${tag}]`;
-    if (value.includes(marker)) {
-      return value;
-    }
-    return `${value} ${marker}`.trim();
   }
 
   private static normalizeLanguageKey(value: string): string {
@@ -359,11 +373,14 @@ export class StreamService {
     // Always inspect textual context to complement source-provided tags.
     // Some providers mark dual audio inconsistently and may return English-only.
     const contextText = StreamService.buildContextText(stream);
-    const text = `${stream.fileName ?? ''} ${stream.title ?? ''} ${stream.contextString ?? ''} ${stream.description ?? ''} ${stream.name ?? ''} ${contextText}`.toLowerCase();
+    const text =
+      `${stream.fileName ?? ''} ${stream.title ?? ''} ${stream.contextString ?? ''} ${stream.description ?? ''} ${stream.name ?? ''} ${contextText}`.toLowerCase();
     const normalizedText = StreamService.normalizeLanguageKey(text);
 
     const detected: string[] = [...fromSource];
-    if (/\b(pt[\s\.\-_]?br|brazilian|dublado|dublada|portuguese|portugues|ptbr)\b/.test(normalizedText)) {
+    if (
+      /\b(pt[\s.\-_]?br|brazilian|dublado|dublada|portuguese|portugues|ptbr)\b/.test(normalizedText)
+    ) {
       detected.push('Portuguese');
     }
     if (/\b(english|eng|en)\b/.test(normalizedText)) {
@@ -416,41 +433,15 @@ export class StreamService {
       }
       if (
         !detected.includes('Portuguese') &&
-        /\b(dublado|dublada|nacional|pt[\s.\-_]?br|ptbr|portuguese|portugues)\b/.test(normalizedText)
+        /\b(dublado|dublada|nacional|pt[\s.\-_]?br|ptbr|portuguese|portugues)\b/.test(
+          normalizedText,
+        )
       ) {
         detected.push('Portuguese');
       }
     }
 
     return StreamService.normalizeLanguages(detected);
-  }
-
-  private static buildLanguageCodes(languages: string[]): string[] {
-    const hasPt = languages.some((l) => ['portuguese', 'brazilian', 'pt-br', 'ptbr', 'pt','dublado'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasEn = languages.some((l) => ['english', 'eng', 'en'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasEs = languages.some((l) => ['spanish', 'espanol', 'español', 'es'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasFr = languages.some((l) => ['french', 'frances', 'fr'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasIt = languages.some((l) => ['italian', 'italiano', 'it'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasDe = languages.some((l) => ['german', 'alemao', 'de'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasJa = languages.some((l) => ['japanese', 'japones', 'jp'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasKo = languages.some((l) => ['korean', 'coreano', 'kr', 'ko'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasZh = languages.some((l) => ['chinese', 'chines', 'zh', 'mandarin'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasRu = languages.some((l) => ['russian', 'russo', 'ru'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasHi = languages.some((l) => ['hindi', 'hi'].includes(StreamService.normalizeLanguageKey(l)));
-
-    const codes: string[] = [];
-    if (hasPt) codes.push('PT');
-    if (hasEn) codes.push('EN');
-    if (hasEs) codes.push('ES');
-    if (hasFr) codes.push('FR');
-    if (hasIt) codes.push('IT');
-    if (hasDe) codes.push('DE');
-    if (hasJa) codes.push('JA');
-    if (hasKo) codes.push('KO');
-    if (hasZh) codes.push('ZH');
-    if (hasRu) codes.push('RU');
-    if (hasHi) codes.push('HI');
-    return codes;
   }
 
   private static appendLanguageToFilename(filename: string, languages: string[]): string {
@@ -477,11 +468,15 @@ export class StreamService {
     const extra: string[] = [];
 
     const sizeMatch = text.match(/\b(\d+(?:\.\d+)?\s*[MGT]B)\b/i);
-    if (sizeMatch && sizeMatch[1] && !new RegExp(sizeMatch[1].replace(/\s+/g, '\\s*'), 'i').test(filename)) {
+    if (
+      sizeMatch &&
+      sizeMatch[1] &&
+      !new RegExp(sizeMatch[1].replace(/\s+/g, '\\s*'), 'i').test(filename)
+    ) {
       extra.push(sizeMatch[1].toUpperCase());
     }
 
-    const audioMatch = text.match(/\b(5\.1|7\.1|Atmos|TrueHD|DTS-HD|DTS|AC3|E-AC3|AAC)\b/ig);
+    const audioMatch = text.match(/\b(5\.1|7\.1|Atmos|TrueHD|DTS-HD|DTS|AC3|E-AC3|AAC)\b/gi);
     if (audioMatch) {
       for (const a of audioMatch) {
         if (!new RegExp(`\\b${a.replace('.', '\\.')}\\b`, 'i').test(filename)) {
@@ -490,7 +485,7 @@ export class StreamService {
       }
     }
 
-    const codecMatch = text.match(/\b(HEVC|x265|x264|H\.?264|H\.?265|AV1)\b/ig);
+    const codecMatch = text.match(/\b(HEVC|x265|x264|H\.?264|H\.?265|AV1)\b/gi);
     if (codecMatch) {
       for (const c of codecMatch) {
         if (!new RegExp(`\\b${c.replace('.', '\\.')}\\b`, 'i').test(filename)) {
@@ -499,7 +494,7 @@ export class StreamService {
       }
     }
 
-    const resMatch = text.match(/\b(2160p|1080p|720p|4k|480p)\b/ig);
+    const resMatch = text.match(/\b(2160p|1080p|720p|4k|480p)\b/gi);
     if (resMatch) {
       for (const r of resMatch) {
         if (!new RegExp(`\\b${r}\\b`, 'i').test(filename)) {
@@ -563,9 +558,11 @@ export class StreamService {
     const codes: string[] = [];
     for (const lang of languages) {
       const k = norm(lang);
-      if (['portuguese', 'brazilian', 'pt-br', 'ptbr', 'pt', 'dublado', 'dublada'].includes(k)) codes.push('PTBR');
+      if (['portuguese', 'brazilian', 'pt-br', 'ptbr', 'pt', 'dublado', 'dublada'].includes(k))
+        codes.push('PTBR');
       else if (['english', 'eng', 'en'].includes(k)) codes.push('ENG');
-      else if (['spanish', 'espanol', 'español', 'es', 'latino', 'castellano'].includes(k)) codes.push('SPA');
+      else if (['spanish', 'espanol', 'español', 'es', 'latino', 'castellano'].includes(k))
+        codes.push('SPA');
       else if (['french', 'frances', 'fr'].includes(k)) codes.push('FRE');
       else if (['italian', 'italiano', 'it'].includes(k)) codes.push('ITA');
       else if (['german', 'alemao', 'de'].includes(k)) codes.push('GER');
@@ -606,26 +603,10 @@ export class StreamService {
     return name;
   }
 
-  private static pickReleaseGroup(value?: string): string | undefined {
-    if (!value) return undefined;
-    const basename = value
-      .replace(/[/\\]+/g, '/')
-      .split('/')
-      .pop() ?? value;
-    const noExt = basename.replace(/\.[a-z0-9]{2,4}$/i, '');
-    const parts = noExt.split('-');
-    if (parts.length < 2) return undefined;
-    const candidate = parts[parts.length - 1]?.trim();
-    if (candidate && /^[A-Za-z0-9]{2,15}$/.test(candidate)) {
-      return candidate;
-    }
-    return undefined;
-  }
-
   private static pickIndexer(
     stream: SourceStream,
     behaviorHints: StremioStreamBehaviorHints | undefined,
-    url: string
+    url: string,
   ): string | undefined {
     if (stream.indexer && stream.indexer.trim()) {
       return stream.indexer.trim();
@@ -659,7 +640,10 @@ export class StreamService {
     }
   }
 
-  private static buildBingeGroup(stream: SourceStream, provider: DebridProvider): string | undefined {
+  private static buildBingeGroup(
+    stream: SourceStream,
+    provider: DebridProvider,
+  ): string | undefined {
     const hash = stream.infoHash?.trim();
     const source = stream.source?.trim();
     if (!hash || !source) {
@@ -701,99 +685,6 @@ export class StreamService {
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
     return lines[0];
-  }
-
-  private static buildTorboxDescription(stream: SourceStream): string | undefined {
-    const lines: string[] = [];
-    const fileName = StreamService.pickDisplayFileName(stream);
-    if (fileName) {
-      lines.push(`File: ${fileName}`);
-    }
-
-    const titleLine = StreamService.pickFirstLine(stream.title);
-    if (titleLine && titleLine != fileName) {
-      lines.push(`Title: ${titleLine}`);
-    }
-
-    if (stream.quality) {
-      lines.push(`Quality: ${stream.quality}`);
-    }
-    if (stream.releaseGroup) {
-      lines.push(`Group: ${stream.releaseGroup}`);
-    }
-    if (stream.size != undefined) {
-      lines.push(`Size: ${StreamService.formatBytes(stream.size)}`);
-    }
-    if (stream.seeders != undefined) {
-      lines.push(`Seeders: ${Math.max(0, Math.floor(stream.seeders))}`);
-    }
-    if (Array.isArray(stream.languages) && stream.languages.length > 0) {
-      lines.push(`Languages: ${stream.languages.join(', ')}`);
-    }
-    if (stream.source) {
-      lines.push(`Source: ${stream.source}`);
-    }
-
-    const link = StreamService.sanitizeExternalUrl(stream.detailUrl ?? stream.url);
-    if (link) {
-      lines.push(`Link: ${link}`);
-    }
-
-    return lines.length > 0 ? lines.join('\n') : undefined;
-  }
-
-  private static formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes <= 0) {
-      return '0 B';
-    }
-
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let size = bytes;
-    let unitIndex = 0;
-    while (size >= 1024 && unitIndex < units.length - 1) {
-      size /= 1024;
-      unitIndex += 1;
-    }
-    return `${size.toFixed(size >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
-  }
-
-  private static sanitizeExternalUrl(url?: string): string | undefined {
-    if (!url) {
-      return undefined;
-    }
-
-    const trimmed = url.trim();
-    if (!trimmed) {
-      return undefined;
-    }
-
-    if (!/^https?:\/\//i.test(trimmed)) {
-      return undefined;
-    }
-
-    try {
-      const parsed = new URL(trimmed);
-      const path = parsed.pathname.toLowerCase();
-      if (path.includes('/resolve') || path.includes('/playback')) {
-        return undefined;
-      }
-      if (parsed.searchParams.has('magnet') || parsed.searchParams.has('linkType')) {
-        return undefined;
-      }
-
-      for (const key of [...parsed.searchParams.keys()]) {
-        if (/token|apikey|api_key|rdtoken|tbtoken|torbox|realdebrid|debrid/i.test(key)) {
-          parsed.searchParams.delete(key);
-        }
-      }
-
-      parsed.username = '';
-      parsed.password = '';
-      parsed.protocol = 'https:';
-      return parsed.toString();
-    } catch {
-      return undefined;
-    }
   }
 
   static encodeStreamContext(context?: StreamContext): string | undefined {
@@ -843,7 +734,7 @@ export class StreamService {
     query: any,
     headers: any,
     extra?: { realdebridToken?: string; token?: string },
-    params?: { token?: string }
+    params?: { token?: string },
   ): string | undefined {
     const token =
       query.realdebridToken ||
@@ -865,7 +756,7 @@ export class StreamService {
     query: any,
     headers: any,
     extra?: { torboxToken?: string; token?: string },
-    params?: { token?: string }
+    params?: { token?: string },
   ): string | undefined {
     const token =
       query.torboxToken ||
@@ -883,7 +774,11 @@ export class StreamService {
     return undefined;
   }
 
-  static extractDebridProvider(query: any, headers: any, extra?: { debridProvider?: string }): DebridProvider | undefined {
+  static extractDebridProvider(
+    query: any,
+    headers: any,
+    extra?: { debridProvider?: string },
+  ): DebridProvider | undefined {
     const provider =
       query.debridProvider ||
       query.provider ||
@@ -908,10 +803,20 @@ export class StreamService {
   static resolveDebridSelection(params: {
     query: any;
     headers: any;
-    extra?: { debridProvider?: string; realdebridToken?: string; torboxToken?: string; token?: string };
+    extra?: {
+      debridProvider?: string;
+      realdebridToken?: string;
+      torboxToken?: string;
+      token?: string;
+    };
     routeParams?: { token?: string };
     env?: { realdebridToken?: string; torboxToken?: string };
-  }): { provider?: DebridProvider; token?: string; realdebridToken?: string; torboxToken?: string } {
+  }): {
+    provider?: DebridProvider;
+    token?: string;
+    realdebridToken?: string;
+    torboxToken?: string;
+  } {
     const { query, headers, extra, routeParams, env } = params;
     const provider = this.extractDebridProvider(query, headers, extra);
     const realdebridToken =

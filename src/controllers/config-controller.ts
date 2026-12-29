@@ -9,80 +9,98 @@ import { ConfigService } from '../services/config-service.js';
 export class ConfigController {
   private config = ConfigService.loadConfig();
 
-  createAddonManifest(isConfigured: boolean = false): AddonManifest {
+  private static escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  createAddonManifest(isConfigured: boolean = false, options?: { p2p?: boolean }): AddonManifest {
+    const isP2P = options?.p2p === true;
     return {
-      id: 'org.guindex.addon',
+      id: 'org.brindex.addon',
       version: '2.2.0',
-      name: 'GuIndex',
-      description:
-        'Addon brasileiro para Stremio. Busca torrents nacionais via torrent-indexer e resolve via Real-Debrid ou TorBox.',
+      name: isP2P ? 'Brindex (P2P)' : 'Brindex',
+      description: isP2P
+        ? 'Addon brasileiro para Stremio em modo P2P direto (sem Debrid). Busca torrents nacionais via torrent-indexer.'
+        : 'Addon brasileiro para Stremio. Busca torrents nacionais via torrent-indexer e resolve via Real-Debrid, TorBox ou P2P.',
       catalogs: [],
       resources: ['stream'],
       types: ['movie', 'series'],
       idPrefixes: ['tt'],
-      logo: 'https://raw.githubusercontent.com/GuickerZ/guindex/main/public/logo.png',
+      logo: `${this.config.baseUrl}/logo.png`,
       behaviorHints: {
         adult: false,
-        p2p: false,
-        configurable: !isConfigured,
-        configurationRequired: !isConfigured
+        p2p: isP2P,
+        configurable: !isConfigured && !isP2P,
+        configurationRequired: !isConfigured && !isP2P,
       },
       config: [
         {
           key: 'debridProvider',
           type: 'select',
           title: 'Provedor Debrid',
-          description: 'Escolha qual provedor premium sera usado para reproducao.',
-          options: ['torbox', 'realdebrid'],
-          default: 'torbox'
+          description: 'Escolha qual provedor usar para reproducao (ou P2P direto sem Debrid).',
+          options: ['torbox', 'realdebrid', 'p2p'],
+          default: 'torbox',
         },
         {
           key: 'realdebridToken',
           type: 'text',
           title: 'Token API Real-Debrid',
-          description: 'Seu token da API Real-Debrid para acessar links premium'
+          description: 'Seu token da API Real-Debrid para acessar links premium',
         },
         {
           key: 'torboxToken',
           type: 'text',
           title: 'Token API TorBox',
-          description: 'Seu token da API TorBox para acessar links premium'
-        }
+          description: 'Seu token da API TorBox para acessar links premium',
+        },
       ],
       ...(process.env.STREMIO_ISSUER && process.env.STREMIO_SIGNATURE
         ? {
             stremioAddonsConfig: {
               issuer: process.env.STREMIO_ISSUER.trim(),
-              signature: process.env.STREMIO_SIGNATURE.trim()
-            }
+              signature: process.env.STREMIO_SIGNATURE.trim(),
+            },
           }
-        : {})
+        : {}),
     };
   }
 
   generateConfigHTML(
     config?: { realdebridToken?: string; torboxToken?: string; debridProvider?: string },
-    isConfigured: boolean = false
+    isConfigured: boolean = false,
   ): string {
     const buttonText = isConfigured ? 'Salvar' : 'Instalar Addon';
-    const provider = config?.debridProvider ?? 'torbox';
-    const baseUrl = this.config.baseUrl;
+    const provider =
+      config?.debridProvider === 'realdebrid'
+        ? 'realdebrid'
+        : config?.debridProvider === 'p2p'
+          ? 'p2p'
+          : 'torbox';
+    const baseUrl = ConfigController.escapeHtml(this.config.baseUrl);
+    const escapedRdToken = ConfigController.escapeHtml(config?.realdebridToken || '');
+    const escapedTbToken = ConfigController.escapeHtml(config?.torboxToken || '');
 
     return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GuIndex - Addon Stremio BR</title>
-  <meta name="description" content="Configure o GuIndex para Stremio com TorBox ou Real-Debrid e instale com 1 clique.">
-  <meta property="og:title" content="GuIndex - Configuracao do Addon Stremio">
-  <meta property="og:description" content="Painel oficial do GuIndex para configurar token, gerar manifest e instalar no Stremio.">
+  <title>Brindex - Addon Stremio BR</title>
+  <meta name="description" content="Configure o Brindex para Stremio com TorBox, Real-Debrid ou P2P e instale com 1 clique.">
+  <meta property="og:title" content="Brindex - Configuracao do Addon Stremio">
+  <meta property="og:description" content="Painel do Brindex para configurar modo Debrid/P2P, gerar manifest e instalar no Stremio.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${baseUrl}/configure">
   <meta property="og:image" content="${baseUrl}/logo.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="GuIndex - Configuracao do Addon">
-  <meta name="twitter:description" content="Configure e instale o GuIndex no Stremio.">
+  <meta name="twitter:title" content="Brindex - Configuracao do Addon">
+  <meta name="twitter:description" content="Configure e instale o Brindex no Stremio.">
   <meta name="twitter:image" content="${baseUrl}/logo.png">
   <meta name="theme-color" content="#10b981">
   <link rel="icon" type="image/png" href="/logo.png">
@@ -428,9 +446,9 @@ export class ConfigController {
   <div class="card">
     <div class="header">
       <div class="logo-wrap">
-        <img class="logo-mark" src="/logo.png" alt="GuIndex logo">
+        <img class="logo-mark" src="/logo.png" alt="Brindex logo">
       </div>
-      <div class="logo">Gu<span>Index</span></div>
+      <div class="logo">Br<span>index</span></div>
       <div class="badge">v2.2.0 &bull; Open Source</div>
       <div class="subtitle">
         Addon Stremio para torrents brasileiros<br>
@@ -445,28 +463,34 @@ export class ConfigController {
       </div>
 
       <div class="form-group">
-        <label for="provider">PROVEDOR DEBRID</label>
+        <label for="provider">MODO / PROVEDOR</label>
         <select id="provider">
-          <option value="torbox" ${provider === 'torbox' ? 'selected' : ''}>TorBox</option>
-          <option value="realdebrid" ${provider === 'realdebrid' ? 'selected' : ''}>Real-Debrid</option>
+          <option value="torbox" ${provider === 'torbox' ? 'selected' : ''}>TorBox (Debrid)</option>
+          <option value="realdebrid" ${provider === 'realdebrid' ? 'selected' : ''}>Real-Debrid (Debrid)</option>
+          <option value="p2p" ${provider === 'p2p' ? 'selected' : ''}>Sem Debrid (P2P Direto)</option>
         </select>
-        <div class="helper">Servico que vai resolver os magnets em links diretos.</div>
+        <div class="helper">Use Debrid para links diretos rapidos ou P2P direto sem conta.</div>
       </div>
 
-      <div class="form-group" id="rdGroup" style="display:${provider === 'torbox' ? 'none' : 'block'}">
+      <div class="form-group" id="rdGroup" style="display:${provider === 'realdebrid' ? 'block' : 'none'}">
         <label for="rdToken">TOKEN REAL-DEBRID</label>
-        <input type="text" id="rdToken" placeholder="Cole seu token aqui" value="${config?.realdebridToken || ''}">
+        <input type="text" id="rdToken" placeholder="Cole seu token aqui" value="${escapedRdToken}">
         <div class="helper"><a href="https://real-debrid.com/apitoken" target="_blank" style="color:var(--accent)">Obter token &rarr;</a></div>
       </div>
 
       <div class="form-group" id="tbGroup" style="display:${provider === 'torbox' ? 'block' : 'none'}">
         <label for="tbToken">TOKEN TORBOX</label>
-        <input type="text" id="tbToken" placeholder="Cole seu token aqui" value="${config?.torboxToken || ''}">
+        <input type="text" id="tbToken" placeholder="Cole seu token aqui" value="${escapedTbToken}">
         <div class="helper"><a href="https://torbox.app/settings" target="_blank" style="color:var(--accent)">Obter token &rarr;</a></div>
       </div>
 
+      <div class="info-box" id="p2pGroup" style="display:${provider === 'p2p' ? 'block' : 'none'}; margin-bottom:16px">
+        <strong style="color:var(--text); display:block; margin-bottom:4px">Modo P2P Direto (sem Debrid)</strong>
+        Nao exige token. Reproduz torrents diretamente no Stremio Desktop/Android (depende de seeders). No Stremio Web requer o Stremio Service local.
+      </div>
+
       <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
-        <button type="button" id="installBtn" class="btn">Instalar Addon</button>
+        <button type="button" id="installBtn" class="btn">${buttonText}</button>
         <div class="helper" style="text-align:center">As opcoes de instalacao aparecem no modal.</div>
       </div>
 
@@ -489,7 +513,7 @@ export class ConfigController {
     <div class="divider"></div>
 
     <div style="text-align:center">
-      <a class="star-btn" href="https://github.com/GuickerZ/guindex" target="_blank">&#11088; Dar estrela no GuIndex</a>
+      <a class="star-btn" href="https://github.com/GuickerZ/guindex" target="_blank">&#11088; Dar estrela no Brindex</a>
     </div>
 
     <div class="footer">
@@ -524,7 +548,7 @@ export class ConfigController {
             <p>Escaneie o QR code com o celular para abrir o link de instalacao.</p>
             <div class="qr-shell">
               <img id="installQr" class="qr" alt="QR code de instalacao">
-              <div class="qr-tag">GuIndex Install</div>
+              <div class="qr-tag">Brindex Install</div>
             </div>
             <div class="hint-mini">No Android, pode aparecer confirmacao para abrir no app Stremio.</div>
           </div>

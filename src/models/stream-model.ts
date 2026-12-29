@@ -44,5 +44,6 @@ export interface StreamRequest {
     torboxToken?: string;
     token?: string;
     forceFresh?: boolean;
+    p2pMode?: boolean;
   };
 }

@@ -17,6 +17,6 @@ export abstract class BaseSourceProvider {
   abstract getStreams(
     type: string,
     id: string,
-    options?: SourceFetchOptions
+    options?: SourceFetchOptions,
   ): Promise<SourceStream[]>;
 }
